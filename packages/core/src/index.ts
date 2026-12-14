@@ -2,7 +2,7 @@
  * @orhoai/core — the orchestrator.
  *
  * Planned modules (see docs/ARCHITECTURE.md):
- *  - event-store   append-only event log (SQLite)
+ *  - event-store   append-only event log (JSONL now, SQLite later) + projection
  *  - worktrees     create / clean git worktrees per task
  *  - scheduler     dependency-aware task queue, parallel lanes
  *  - lead          the lead agent: planning chat, dispatch, review
@@ -11,5 +11,7 @@
  *  - approvals     human-in-the-loop queue for risky actions
  */
 export * from "./accounts.js";
+export * from "./event-store.js";
+export * from "./projection.js";
 export * from "./scheduler.js";
 export * from "./worktree-guard.js";

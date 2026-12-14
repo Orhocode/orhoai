@@ -4,7 +4,7 @@
 - [ ] Monorepo, CI, lint, test setup
 - [x] Adapters: Claude Code, Codex, Antigravity CLI, Gemini CLI (headless) + detection
 - [x] Multiple accounts per agent and account switching
-- [ ] Event store (SQLite) and event model
+- [x] Event store (append-only JSONL, SQLite later) and run projection
 - [ ] Worktree manager
 - [ ] Scheduler with dependencies and parallel lanes
 - [ ] Lead agent: planning mode + orchestration MCP tools

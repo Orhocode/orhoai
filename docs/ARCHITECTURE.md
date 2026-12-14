@@ -25,7 +25,7 @@
 │       │            │             │            │                               │
 │   Planner      Worktrees     Adapters      Budget / Approvals                 │
 │                                                                               │
-│                Event store (SQLite, append-only)  ·  Project memory           │
+│                Event store (append-only JSONL)    ·  Project memory           │
 └───────────────────────────────▲──────────────────────────────────────────────┘
                                 │ spawn (headless CLI / PTY)
             claude -p   ·   codex exec   ·   agy -p   ·   gemini -p   ·   …
@@ -132,9 +132,16 @@ Actions classified as risky (push, delete, dependency install, network access ou
 an allowlist, merging to the default branch) pause and enter the approval queue.
 
 ### 4.8 Event store
-SQLite, append-only. Every state change is an `OrhoEvent` (see `@orhoai/shared`).
-The UI is a projection of the event stream; runs can be replayed and resumed after a
-crash.
+Append-only. Every state change is an `OrhoEvent` (see `@orhoai/shared`), stored with a
+gap-free per-run sequence number. The UI is a projection of the event stream
+(`projectRun` for a full replay, `applyEvent` to fold events as they stream in), so runs
+can be replayed and resumed after a crash.
+
+Current backend: `FileEventStore`, one JSONL file per run in `~/.orhoai/runs/`. One
+synchronous line per append; a torn last line from a crash is skipped on read. SQLite is
+planned behind the same `EventStore` interface once core runs in its own Node process
+(Electron 33 ships Node 20, which has no built-in SQLite, and a native module would need
+rebuilding per platform).
 
 ### 4.9 Project memory
 `.orhoai/memory/` in the repo: typed notes (decision, pattern, warning, lesson) with an

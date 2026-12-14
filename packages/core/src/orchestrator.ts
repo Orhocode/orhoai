@@ -1,0 +1,157 @@
+import { execFileSync } from "node:child_process";
+import type { AgentAdapter } from "@orhoai/adapters";
+import type { AgentProfile, RunId, Task } from "@orhoai/shared";
+import type { AccountStore } from "./accounts.js";
+import type { EventStore } from "./event-store.js";
+import { createTaskExecutor } from "./executor.js";
+import { projectRun } from "./projection.js";
+import { Scheduler, type Limits, type SchedulerResult } from "./scheduler.js";
+import { WorktreeManager } from "./worktrees.js";
+
+/** Worktree id of the branch where all task branches are merged at the end. */
+export const INTEGRATION = "_integration";
+
+export interface OrchestratorOptions {
+  runId: RunId;
+  store: EventStore;
+  worktrees: WorktreeManager;
+  workers: AgentProfile[];
+  adapters: AgentAdapter[];
+  accounts?: AccountStore;
+  limits: Limits;
+  defaultGates?: string[];
+  agentTimeoutMs?: number;
+  gateTimeoutMs?: number;
+  now?: () => string;
+}
+
+export interface RunOutcome extends SchedulerResult {
+  /** Branch with every task merged, when all tasks finished. */
+  integrationBranch?: string;
+  /** Why integration failed (e.g. a merge conflict). */
+  integrationError?: string;
+}
+
+const MERGER = ["-c", "user.name=OrhoAI", "-c", "user.email=orhoai@localhost"];
+
+/**
+ * Turns an approved plan into a finished branch:
+ * approve → schedule tasks (each in its own worktree, built on top of the branches of
+ * the tasks it depends on) → merge every task branch into `orhoai/<run>/_integration`.
+ * The user's own branches are never touched; they merge the integration branch or open
+ * a PR from it.
+ */
+export class Orchestrator {
+  private scheduler?: Scheduler;
+
+  constructor(private o: OrchestratorOptions) {}
+
+  private now() {
+    return this.o.now?.() ?? new Date().toISOString();
+  }
+
+  private decide(message: string) {
+    this.o.store.append(this.o.runId, { type: "lead.decision", runId: this.o.runId, message, at: this.now() });
+  }
+
+  /** The user approves the proposed plan. */
+  approve(): void {
+    const s = projectRun(this.o.runId, this.o.store.read(this.o.runId));
+    if (!s.plan) throw new Error("There is no plan to approve yet.");
+    if (s.phase !== "planning") throw new Error("The plan is already approved.");
+    this.o.store.append(this.o.runId, { type: "plan.approved", runId: this.o.runId, at: this.now() });
+  }
+
+  /** Run the approved plan to the end. */
+  async execute(): Promise<RunOutcome> {
+    const s = projectRun(this.o.runId, this.o.store.read(this.o.runId));
+    if (s.phase === "planning") throw new Error("Approve the plan first.");
+    const tasks = Object.values(s.tasks).map((t) => ({ ...t, status: t.status === "draft" ? "queued" : t.status })) as Task[];
+    const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: this.o.worktrees.repo, encoding: "utf8" }).trim();
+    this.decide(`Starting ${tasks.length} task(s) from ${base.slice(0, 8)} with up to ${this.o.limits.concurrency} in parallel.`);
+
+    const inner = createTaskExecutor({
+      runId: this.o.runId,
+      store: this.o.store,
+      worktrees: this.o.worktrees,
+      agents: this.o.workers,
+      adapters: this.o.adapters,
+      accounts: this.o.accounts,
+      defaultGates: this.o.defaultGates,
+      agentTimeoutMs: this.o.agentTimeoutMs,
+      gateTimeoutMs: this.o.gateTimeoutMs,
+      now: this.o.now,
+    });
+    this.scheduler = new Scheduler({
+      runId: this.o.runId,
+      store: this.o.store,
+      tasks,
+      limits: this.o.limits,
+      now: this.o.now,
+      execute: async (task, ctx) => {
+        if (ctx.attempt === 1) {
+          const err = this.prepareWorktree(task, base);
+          if (err) return { ok: false, reason: err };
+        }
+        return inner(task, ctx);
+      },
+    });
+    const result = await this.scheduler.run();
+    if (result.status !== "done") {
+      this.decide(`Run ${result.status}. Task branches are kept for inspection.`);
+      return result;
+    }
+    return { ...result, ...this.integrate(result.tasks, base) };
+  }
+
+  cancel(): void {
+    this.scheduler?.cancel();
+  }
+
+  /** Build the task's worktree on top of its dependencies' branches. */
+  private prepareWorktree(task: Task, base: string): string | undefined {
+    const deps = task.dependsOn.map((d) => WorktreeManager.branchName(this.o.runId, d));
+    const wt = this.o.worktrees.create(this.o.runId, task.id, deps[0] ?? base);
+    for (const branch of deps.slice(1)) {
+      try {
+        execFileSync("git", [...MERGER, "merge", "--no-edit", "-q", branch], { cwd: wt.path, stdio: "pipe" });
+      } catch {
+        execFileSync("git", ["merge", "--abort"], { cwd: wt.path, stdio: "ignore" });
+        return `Could not combine the results of ${task.dependsOn.join(", ")}: their changes conflict.`;
+      }
+    }
+    return undefined;
+  }
+
+  /** Merge all task branches (dependency order) into the integration branch. */
+  private integrate(tasks: Task[], base: string): Pick<RunOutcome, "integrationBranch" | "integrationError"> {
+    const wt = this.o.worktrees.create(this.o.runId, INTEGRATION, base);
+    for (const t of topoOrder(tasks)) {
+      const branch = WorktreeManager.branchName(this.o.runId, t.id);
+      try {
+        execFileSync("git", [...MERGER, "merge", "--no-edit", "-q", branch], { cwd: wt.path, stdio: "pipe" });
+      } catch {
+        execFileSync("git", ["merge", "--abort"], { cwd: wt.path, stdio: "ignore" });
+        const error = `Merging ${t.id} into the integration branch conflicts with earlier tasks.`;
+        this.decide(error);
+        return { integrationError: error };
+      }
+    }
+    this.decide(`All tasks merged into ${wt.branch}. Review it and merge it into your branch, or open a pull request.`);
+    return { integrationBranch: wt.branch };
+  }
+}
+
+function topoOrder(tasks: Task[]): Task[] {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const out: Task[] = [];
+  const seen = new Set<string>();
+  const visit = (t: Task) => {
+    if (seen.has(t.id)) return;
+    seen.add(t.id);
+    for (const d of t.dependsOn) visit(byId.get(d)!);
+    out.push(t);
+  };
+  tasks.forEach(visit);
+  return out;
+}

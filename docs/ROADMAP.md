@@ -7,7 +7,8 @@
 - [x] Event store (append-only JSONL, SQLite later) and run projection
 - [x] Worktree manager
 - [x] Scheduler with dependencies, parallel lanes, per-agent limits, retries and cancel
-- [ ] Lead agent: planning mode + orchestration MCP tools
+- [x] Lead agent: planning conversation, structured plans, approval, orchestrated run with integration branch (`pnpm orho`)
+- [ ] Lead agent: diff review (approve / request changes) and orchestration MCP tools
 - [x] Acceptance gates with retry, task executor, live end-to-end demo with real agents
 - [ ] Desktop shell (Electron + React)
 - [ ] Planning chat + plan editor + approval

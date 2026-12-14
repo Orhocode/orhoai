@@ -103,13 +103,31 @@ account's environment and model unless a task overrides them. This is also the b
 Phase 2's quota-aware switching: when an account hits its limit, move to the next one.
 
 ### 4.2 Lead agent
-The lead is itself an adapter-driven agent (Claude Code by default) given an
-**orchestration toolset** via a local MCP server exposed by core:
+Any adapter with `ask()` (structured, read-only answers against a JSON schema) can lead.
+Claude Code (`--output-format json --json-schema --permission-mode plan
+--strict-mcp-config`) and Antigravity (`--output-format json --json-schema --mode plan
+--sandbox`) implement it today.
 
-`propose_plan`, `update_task`, `dispatch_task`, `get_task_output`, `get_diff`,
-`run_gate`, `approve_task`, `request_changes`, `ask_user`, `merge_task`.
+**Planning** (`PlanningSession`). Each user message is one lead turn. The lead reads the
+repository and the whole conversation (and the current plan, when revising) and returns
+`{ reply, plan | null }`: questions while the goal is unclear, a complete plan once it is
+clear. `normalizePlan` checks the plan (kebab-case unique ids, known workers, non-empty
+briefs, no unknown dependencies or cycles) and reports every problem at once; the lead
+gets one repair turn. The conversation is stored as `chat.message` events, plans as
+`plan.proposed`, the lead's cost as `agent.usage`.
 
-This keeps the lead swappable: any agent that speaks MCP can lead.
+**Execution** (`Orchestrator`). `approve()` records `plan.approved`; `execute()` runs the
+scheduler with the task executor. Each task's worktree starts from the branch of its
+first dependency, with the other dependencies merged in, so a task sees the work it
+builds on. When every task is done, all task branches are merged (dependency order) into
+`orhoai/<run>/_integration`. The user's branches are never touched: they review that
+branch and merge it, or open a PR from it.
+
+`scripts/orho.mjs` (`pnpm orho [repo]`) is the terminal front end: chat with the lead,
+approve, watch workers live. Without a repo path it uses a throwaway sandbox.
+
+*Next:* the lead reviews each task's diff before it counts as done (approve / request
+changes), and an MCP server exposes these operations to any agent.
 
 ### 4.3 Scheduler
 `Scheduler` runs an approved task graph:

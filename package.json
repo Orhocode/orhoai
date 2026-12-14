@@ -14,7 +14,8 @@
     "lint": "pnpm -r lint",
     "test": "pnpm -r build && pnpm -r test",
     "verify:adapters": "pnpm -r build && node scripts/verify-adapters.mjs",
-    "demo": "pnpm -r build && node scripts/demo-run.mjs"
+    "demo": "pnpm -r build && node scripts/demo-run.mjs",
+    "orho": "pnpm -r build && node scripts/orho.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

@@ -25,6 +25,8 @@ export interface RunState {
   /** Output per task, concatenated in order. */
   output: Record<TaskId, string>;
   decisions: { message: string; at: string }[];
+  /** Planning conversation, in order. */
+  messages: { role: "user" | "lead"; text: string; at: string }[];
   approvals: PendingApproval[];
   usage: Record<AgentId, AgentUsage>;
   totalCostUsd: number;
@@ -40,6 +42,7 @@ export function emptyRun(runId: string): RunState {
     tasks: {},
     output: {},
     decisions: [],
+    messages: [],
     approvals: [],
     usage: {},
     totalCostUsd: 0,
@@ -89,6 +92,9 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
     }
     case "lead.decision":
       s.decisions.push({ message: e.message, at: e.at });
+      break;
+    case "chat.message":
+      s.messages.push({ role: e.role, text: e.text, at: e.at });
       break;
     case "approval.requested":
       s.approvals.push({ id: e.id, action: e.action, detail: e.detail, at: e.at });

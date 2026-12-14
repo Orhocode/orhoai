@@ -1,5 +1,5 @@
 import type { AgentAdapter } from "./types.js";
-import { capture, cliVersion, runCli } from "./cli.js";
+import { capture, cliVersion, collect, lastJson, runCli } from "./cli.js";
 
 /** Claude Code in headless mode: `claude -p`. Accounts isolated by CLAUDE_CONFIG_DIR. */
 export const claudeCode: AgentAdapter = {
@@ -33,5 +33,23 @@ export const claudeCode: AgentAdapter = {
     if (req.permission === "read-only") args.push("--permission-mode", "plan");
     if (req.permission === "auto") args.push("--permission-mode", "acceptEdits");
     return runCli("claude", args, req.cwd, onOutput, { ...req, input: req.prompt });
+  },
+  async ask(req) {
+    // Plan mode = read-only. --strict-mcp-config skips the user's MCP servers: the lead
+    // only needs the repo, and connectors add cost and noise.
+    const args = ["-p", "--output-format", "json", "--json-schema", JSON.stringify(req.schema), "--permission-mode", "plan", "--strict-mcp-config"];
+    if (req.model) args.push("--model", req.model);
+    const r = await collect("claude", args, req.cwd, { ...req, input: req.prompt });
+    const out = lastJson(r.stdout || r.stderr);
+    if (out.is_error || out.structured_output === undefined) {
+      throw new Error(`Claude Code returned no structured answer: ${String(out.result ?? r.stderr).slice(0, 300)}`);
+    }
+    const usage = (out.usage ?? {}) as { input_tokens?: number; output_tokens?: number };
+    return {
+      data: out.structured_output as never,
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      costUsd: typeof out.total_cost_usd === "number" ? out.total_cost_usd : undefined,
+    };
   },
 };

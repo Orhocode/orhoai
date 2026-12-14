@@ -1,5 +1,5 @@
 import type { AgentAdapter } from "./types.js";
-import { capture, cliVersion, runCli } from "./cli.js";
+import { capture, cliVersion, collect, lastJson, runCli } from "./cli.js";
 
 /**
  * Google Antigravity CLI (`agy`) in print mode: `agy -p`.
@@ -35,5 +35,16 @@ export const antigravity: AgentAdapter = {
     if (req.permission === "supervised") args.push("--mode", "accept-edits");
     if (req.permission === "auto") args.push("--mode", "accept-edits", "--dangerously-skip-permissions");
     return runCli("agy", args, req.cwd, onOutput, req);
+  },
+  async ask(req) {
+    const args = [`-p=${req.prompt}`, "--output-format", "json", "--json-schema", JSON.stringify(req.schema), "--mode", "plan", "--sandbox"];
+    if (req.model) args.push("--model", req.model);
+    const r = await collect("agy", args, req.cwd, req);
+    const out = lastJson(r.stdout || r.stderr);
+    if (out.status !== "SUCCESS" || out.structured_output === undefined) {
+      throw new Error(`Antigravity returned no structured answer: ${String(out.response ?? r.stderr).slice(0, 300)}`);
+    }
+    const usage = (out.usage ?? {}) as { input_tokens?: number; output_tokens?: number };
+    return { data: out.structured_output as never, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens };
   },
 };

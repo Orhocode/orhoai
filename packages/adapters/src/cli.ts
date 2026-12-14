@@ -66,3 +66,46 @@ export async function cliVersion(command: string): Promise<string | undefined> {
   const r = await capture(command, ["--version"]);
   return r.code === 0 ? r.out.split("\n")[0] : undefined;
 }
+
+/** Run a CLI to completion and return its stdout (stderr kept separately), with optional stdin. */
+export function collect(
+  command: string,
+  args: string[],
+  cwd: string,
+  opts: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string>; input?: string } = {},
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd,
+      env: { ...process.env, ...opts.env },
+      stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    if (opts.input !== undefined) child.stdin?.end(opts.input);
+    let stdout = "";
+    let stderr = "";
+    const kill = () => child.kill();
+    const timer = opts.timeoutMs ? setTimeout(kill, opts.timeoutMs) : undefined;
+    opts.signal?.addEventListener("abort", kill, { once: true });
+    child.stdout?.on("data", (d: Buffer) => (stdout += d.toString()));
+    child.stderr?.on("data", (d: Buffer) => (stderr += d.toString()));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (timer) clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", kill);
+      resolve({ code: code ?? -1, stdout, stderr });
+    });
+  });
+}
+
+/** Parse the last JSON object a CLI printed (some print warnings before it). */
+export function lastJson(text: string): Record<string, unknown> {
+  const t = text.trim();
+  try {
+    return JSON.parse(t) as Record<string, unknown>;
+  } catch {
+    const start = t.lastIndexOf("\n{");
+    if (start >= 0) return JSON.parse(t.slice(start + 1)) as Record<string, unknown>;
+    throw new Error(`Expected JSON output, got: ${t.slice(0, 300)}`);
+  }
+}

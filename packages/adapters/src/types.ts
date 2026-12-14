@@ -29,6 +29,25 @@ export interface AuthStatus {
   detail?: string;
 }
 
+/** A read-only question whose answer must match a JSON schema (used by the lead agent). */
+export interface AgentAskRequest {
+  prompt: string;
+  cwd: string;
+  /** JSON Schema the answer must follow. */
+  schema: object;
+  model?: string;
+  env?: Record<string, string>;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export interface AgentAskResult<T = unknown> {
+  data: T;
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd?: number;
+}
+
 /**
  * How an agent CLI supports more than one account.
  * - "isolated": each account gets its own config directory through an environment
@@ -57,4 +76,9 @@ export interface AgentAdapter {
   authStatus(env?: Record<string, string>): Promise<AuthStatus>;
   /** Run one headless turn. Output chunks are streamed through onOutput. */
   run(req: AgentRunRequest, onOutput: (chunk: string) => void): Promise<AgentRunResult>;
+  /**
+   * Ask a read-only question and get structured JSON back. Agents that implement this
+   * can be the lead (they plan and review; workers only need `run`).
+   */
+  ask?<T = unknown>(req: AgentAskRequest): Promise<AgentAskResult<T>>;
 }

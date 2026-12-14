@@ -5,11 +5,15 @@
   "description": "Open-source agent development environment with an autonomous lead agent that plans with you and orchestrates Claude Code, Codex, Gemini and other coding agents.",
   "license": "MIT",
   "packageManager": "pnpm@9.15.0",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r build && pnpm -r typecheck",
-    "lint": "pnpm -r lint"
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r build && pnpm -r test",
+    "verify:adapters": "pnpm -r build && node scripts/verify-adapters.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

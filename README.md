@@ -58,7 +58,7 @@ docs/               architecture and roadmap
 
 ## Requirements
 
-- Node.js 20+ and pnpm 9+
+- Node.js 22+ and pnpm 9+
 - Git 2.40+
 - At least one coding agent CLI, signed in with your own account
   (e.g. `claude`, `codex`, `agy`). OrhoAI never handles your API keys or passwords;

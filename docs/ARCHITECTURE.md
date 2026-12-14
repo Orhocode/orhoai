@@ -69,8 +69,16 @@ interface AgentAdapter {
 |---|---|---|
 | Claude Code | `claude -p` | `--permission-mode plan / acceptEdits` |
 | Codex | `codex exec` | `--sandbox read-only / workspace-write` |
-| Antigravity CLI | `agy -p` | `--mode plan / accept-edits`, `--dangerously-skip-permissions` for auto |
+| Antigravity CLI | `agy -p` | `--mode plan --sandbox` / `--mode accept-edits`, `--dangerously-skip-permissions` for auto |
 | Gemini CLI | `gemini -p` | `--yolo` for auto |
+
+**Verified on Windows (2026-12-15)** with `pnpm verify:adapters`: Claude Code, Codex and
+Antigravity CLI can write in `auto` and are blocked in `read-only`.
+
+**Agent permission modes are not trusted on their own.** In testing, Antigravity's
+`--mode plan` still wrote a file (it needs `--sandbox`). After every read-only turn,
+core checks the worktree with `git status` (`changedFiles`) and reverts any change
+(`revertWorktree`), recording a policy violation.
 
 Interactive sessions (when the user opens an agent's pane) use a real PTY (`node-pty`)
 instead of headless mode. Usage/cost is parsed from structured output where a CLI offers

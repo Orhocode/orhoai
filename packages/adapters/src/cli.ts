@@ -1,7 +1,11 @@
-import { spawn } from "node:child_process";
+import spawn from "cross-spawn";
 import type { AgentRunResult } from "./types.js";
 
-/** Spawn a CLI, stream its output, resolve with the exit code. */
+/**
+ * Spawn a CLI, stream its output, resolve with the exit code.
+ * cross-spawn resolves Windows .cmd shims (e.g. npm-installed `claude`) and quotes
+ * arguments correctly, so prompts with spaces and quotes reach the agent intact.
+ */
 export function runCli(
   command: string,
   args: string[],
@@ -11,13 +15,16 @@ export function runCli(
   timeoutMs?: number,
 ): Promise<AgentRunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, shell: process.platform === "win32", signal });
-    const timer = timeoutMs ? setTimeout(() => child.kill(), timeoutMs) : undefined;
-    child.stdout.on("data", (d: Buffer) => onOutput(d.toString()));
-    child.stderr.on("data", (d: Buffer) => onOutput(d.toString()));
+    const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const kill = () => child.kill();
+    const timer = timeoutMs ? setTimeout(kill, timeoutMs) : undefined;
+    signal?.addEventListener("abort", kill, { once: true });
+    child.stdout?.on("data", (d: Buffer) => onOutput(d.toString()));
+    child.stderr?.on("data", (d: Buffer) => onOutput(d.toString()));
     child.on("error", reject);
     child.on("close", (code) => {
       if (timer) clearTimeout(timer);
+      signal?.removeEventListener("abort", kill);
       resolve({ exitCode: code ?? -1 });
     });
   });
@@ -26,9 +33,9 @@ export function runCli(
 /** Return the CLI's --version output, or undefined if it is not installed. */
 export function cliVersion(command: string): Promise<string | undefined> {
   return new Promise((resolve) => {
-    const child = spawn(command, ["--version"], { shell: process.platform === "win32" });
+    const child = spawn(command, ["--version"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     let out = "";
-    child.stdout.on("data", (d: Buffer) => (out += d.toString()));
+    child.stdout?.on("data", (d: Buffer) => (out += d.toString()));
     child.on("error", () => resolve(undefined));
     child.on("close", (code) => resolve(code === 0 ? out.trim() : undefined));
   });

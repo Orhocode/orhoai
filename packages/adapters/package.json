@@ -10,9 +10,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@orhoai/shared": "workspace:*"
+    "@orhoai/shared": "workspace:*",
+    "cross-spawn": "^7"
   },
   "devDependencies": {
+    "@types/cross-spawn": "^6.0.6",
     "@types/node": "^22.0.0"
   }
 }

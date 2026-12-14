@@ -11,3 +11,4 @@
  *  - approvals     human-in-the-loop queue for risky actions
  */
 export * from "./scheduler.js";
+export * from "./worktree-guard.js";

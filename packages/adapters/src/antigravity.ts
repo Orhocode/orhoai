@@ -26,7 +26,9 @@ export const antigravity: AgentAdapter = {
     return { loggedIn, detail: loggedIn ? quota?.replace(/\s+/g, " ").trim() : r.out.slice(0, 200) || undefined };
   },
   run(req, onOutput) {
-    const args = ["-p", req.prompt, "--output-format", "text"];
+    // agy does not read the prompt from stdin, but it is a native binary (no cmd.exe),
+    // so a multi-line argument is passed intact. `-p=<prompt>` keeps it attached to the flag.
+    const args = [`-p=${req.prompt}`, "--output-format", "text"];
     if (req.model) args.push("--model", req.model);
     // `--mode plan` alone is advisory: in testing agy still wrote files. `--sandbox` blocks them.
     if (req.permission === "read-only") args.push("--mode", "plan", "--sandbox");

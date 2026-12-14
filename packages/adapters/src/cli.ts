@@ -4,22 +4,24 @@ import type { AgentRunResult } from "./types.js";
 /**
  * Spawn a CLI, stream its output, resolve with the exit code.
  * cross-spawn resolves Windows .cmd shims (e.g. npm-installed `claude`) and quotes
- * arguments correctly, so prompts with spaces and quotes reach the agent intact.
+ * arguments correctly. cmd.exe still cannot pass line breaks in an argument, so CLIs
+ * installed as .cmd shims receive multi-line prompts on stdin (`input`) instead.
  */
 export function runCli(
   command: string,
   args: string[],
   cwd: string,
   onOutput: (chunk: string) => void,
-  opts: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string> } = {},
+  opts: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string>; input?: string } = {},
 ): Promise<AgentRunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
       env: { ...process.env, ...opts.env },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       windowsHide: true,
     });
+    if (opts.input !== undefined) child.stdin?.end(opts.input);
     const kill = () => child.kill();
     const timer = opts.timeoutMs ? setTimeout(kill, opts.timeoutMs) : undefined;
     opts.signal?.addEventListener("abort", kill, { once: true });

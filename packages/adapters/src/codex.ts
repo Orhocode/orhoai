@@ -25,7 +25,7 @@ export const codex: AgentAdapter = {
     const args = ["exec", "--skip-git-repo-check"];
     if (req.model) args.push("--model", req.model);
     args.push("--sandbox", req.permission === "read-only" ? "read-only" : "workspace-write");
-    args.push(req.prompt);
-    return runCli("codex", args, req.cwd, onOutput, req);
+    args.push("-"); // read the prompt from stdin (multi-line safe on every platform)
+    return runCli("codex", args, req.cwd, onOutput, { ...req, input: req.prompt });
   },
 };

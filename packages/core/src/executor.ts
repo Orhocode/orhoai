@@ -1,0 +1,126 @@
+import type { AgentAdapter } from "@orhoai/adapters";
+import type { AgentProfile, RunId, Task } from "@orhoai/shared";
+import type { AccountStore } from "./accounts.js";
+import type { EventStore } from "./event-store.js";
+import { describeGateFailure, runGate } from "./gates.js";
+import type { ExecuteTask } from "./scheduler.js";
+import { changedFiles, revertWorktree } from "./worktree-guard.js";
+import type { WorktreeManager } from "./worktrees.js";
+
+export interface ExecutorOptions {
+  runId: RunId;
+  store: EventStore;
+  worktrees: WorktreeManager;
+  /** Worker profiles; a task's `assignee` is a profile id. */
+  agents: AgentProfile[];
+  adapters: AgentAdapter[];
+  /** Supplies each agent's active account (env + default model). */
+  accounts?: AccountStore;
+  /** Run before each task's own acceptance commands, e.g. ["pnpm typecheck"]. */
+  defaultGates?: string[];
+  agentTimeoutMs?: number;
+  gateTimeoutMs?: number;
+  now?: () => string;
+}
+
+/** The instructions a worker receives for one attempt. */
+export function buildWorkerPrompt(task: Task, previousFailure?: string): string {
+  const parts = [
+    `You are a worker agent in OrhoAI. Complete this task in the current directory (a git worktree).`,
+    `## Task: ${task.title}`,
+    task.brief,
+  ];
+  if (task.scope.length) parts.push(`## Scope\nOnly change these files or globs:\n${task.scope.map((s) => `- ${s}`).join("\n")}`);
+  if (task.acceptance.length) {
+    parts.push(`## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}`);
+  }
+  if (previousFailure) parts.push(`## Your previous attempt failed\nFix this:\n\n${previousFailure}`);
+  parts.push(`Do not commit; OrhoAI commits your changes after the checks pass. Do not push.`);
+  return parts.join("\n\n");
+}
+
+/**
+ * Builds the `execute` function the Scheduler calls for every task attempt:
+ *
+ * 1. create (or reuse) the task's worktree
+ * 2. run the assigned agent headless in it, streaming output to the event log
+ * 3. read-only agents: make sure nothing changed (revert if it did)
+ * 4. run the acceptance gate (default gates + the task's own commands)
+ * 5. commit the work on the task branch
+ *
+ * Any failure returns a reason the agent sees in its next attempt.
+ */
+export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
+  const now = o.now ?? (() => new Date().toISOString());
+  const emit = (event: Parameters<EventStore["append"]>[1]) => o.store.append(o.runId, event);
+
+  return async (task, { attempt, previousFailure, signal }) => {
+    const profile = o.agents.find((a) => a.id === task.assignee);
+    if (!profile) return { ok: false, reason: `No agent profile "${task.assignee}" for task ${task.id}` };
+    const adapter = o.adapters.find((a) => a.key === profile.adapter);
+    if (!adapter) return { ok: false, reason: `No adapter "${profile.adapter}" installed` };
+
+    const wt = o.worktrees.create(o.runId, task.id);
+    emit({
+      type: "lead.decision",
+      runId: o.runId,
+      message: `Task ${task.id} attempt ${attempt} → ${profile.displayName} (${adapter.displayName}) in ${wt.branch}`,
+      at: now(),
+    });
+
+    const env = o.accounts?.env(adapter) ?? {};
+    const model = profile.model ?? o.accounts?.model(adapter);
+    const res = await adapter.run(
+      {
+        prompt: buildWorkerPrompt(task, previousFailure),
+        cwd: wt.path,
+        model,
+        permission: profile.permission,
+        env,
+        signal,
+        timeoutMs: o.agentTimeoutMs,
+      },
+      (chunk) => emit({ type: "agent.output", taskId: task.id, agentId: profile.id, chunk, at: now() }),
+    );
+    if (signal.aborted) return { ok: false, reason: "Cancelled" };
+    if (res.inputTokens || res.outputTokens || res.costUsd) {
+      emit({
+        type: "agent.usage",
+        agentId: profile.id,
+        inputTokens: res.inputTokens ?? 0,
+        outputTokens: res.outputTokens ?? 0,
+        costUsd: res.costUsd,
+        at: now(),
+      });
+    }
+    if (res.exitCode !== 0) return { ok: false, reason: `${adapter.displayName} exited with code ${res.exitCode}` };
+
+    if (profile.permission === "read-only") {
+      const changed = changedFiles(wt.path);
+      if (changed.length) {
+        revertWorktree(wt.path);
+        return { ok: false, reason: `Read-only agent changed files (reverted): ${changed.join(", ")}` };
+      }
+      return { ok: true };
+    }
+
+    const gates = [...(o.defaultGates ?? []), ...task.acceptance];
+    if (gates.length) {
+      emit({ type: "task.status", taskId: task.id, status: "verifying", at: now() });
+      const gate = await runGate(gates, wt.path, { timeoutMs: o.gateTimeoutMs, signal });
+      for (const r of gate.results) {
+        emit({
+          type: "agent.output",
+          taskId: task.id,
+          agentId: "gate",
+          chunk: `\n$ ${r.command}  (exit ${r.exitCode}, ${Math.round(r.durationMs / 100) / 10}s)\n${r.output}\n`,
+          at: now(),
+        });
+      }
+      if (!gate.ok) return { ok: false, reason: describeGateFailure(gate) };
+    }
+
+    o.worktrees.commitAll(wt, `${task.title}\n\nOrhoAI run ${o.runId}, task ${task.id}, attempt ${attempt}`, `OrhoAI ${profile.displayName} <orhoai@localhost>`);
+    return { ok: true };
+  };
+}

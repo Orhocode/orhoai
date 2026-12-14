@@ -12,6 +12,8 @@
  */
 export * from "./accounts.js";
 export * from "./event-store.js";
+export * from "./executor.js";
+export * from "./gates.js";
 export * from "./projection.js";
 export * from "./scheduler.js";
 export * from "./worktree-guard.js";

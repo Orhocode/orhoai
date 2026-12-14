@@ -16,9 +16,11 @@ export const gemini: AgentAdapter = {
     return { loggedIn: r.code === 0, detail: "Sign-in status is not reported by this CLI." };
   },
   run(req, onOutput) {
-    const args = ["-p", req.prompt];
+    // Not verified (Gemini CLI not installed here). npm installs it as a .cmd shim, so the
+    // prompt goes on stdin, which Gemini CLI reads in non-interactive mode.
+    const args: string[] = [];
     if (req.model) args.push("--model", req.model);
     if (req.permission === "auto") args.push("--yolo");
-    return runCli("gemini", args, req.cwd, onOutput, req);
+    return runCli("gemini", args, req.cwd, onOutput, { ...req, input: req.prompt });
   },
 };

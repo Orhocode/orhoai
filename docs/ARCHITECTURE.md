@@ -143,9 +143,29 @@ so agents never touch each other's files or the user's checkout.
 - `recover` runs at startup: it prunes entries whose folder is gone and removes
   worktrees of tasks that are no longer active, keeping their branches.
 
-### 4.5 Gates
-Acceptance commands run with a timeout in the task's worktree. Default gates come from
-`orhoai.config.ts` (e.g. `pnpm test`, `pnpm lint`); tasks may add their own.
+### 4.5 Gates and the task executor
+`runGate(commands, cwd)` runs acceptance commands in the task's worktree through the
+shell, in order, stopping at the first failure, with a per-command timeout (process tree
+killed on Windows). `describeGateFailure` turns the failing command and the tail of its
+output into the reason the agent sees on its next attempt.
+
+`createTaskExecutor` is the `execute` function the scheduler calls for each attempt:
+
+1. create (or reuse) the task's worktree;
+2. run the assigned agent headless with the worker prompt (`buildWorkerPrompt`: brief,
+   scope, acceptance, and the previous failure if any), using the agent's active account,
+   streaming output as `agent.output` events;
+3. read-only agents: if anything changed, revert it and fail the attempt;
+4. emit `verifying` and run default gates + the task's acceptance commands;
+5. commit the work on the task branch.
+
+`scripts/demo-run.mjs` runs this end to end with real agents (Claude Code builds a
+module, Antigravity writes its tests) and prints the event stream live.
+
+**Prompts go on stdin** for CLIs installed as `.cmd` shims (Claude Code, Gemini CLI):
+`cmd.exe` rejects line breaks in arguments. Codex also reads stdin (`codex exec -`).
+Antigravity does not read stdin, but it is a native binary, so a multi-line `-p=<prompt>`
+argument passes intact.
 
 ### 4.6 Budget & quotas
 Per-run and per-agent limits (USD, tokens, wall time, attempts). When a CLI hits its

@@ -8,7 +8,7 @@
 - [x] Worktree manager
 - [x] Scheduler with dependencies, parallel lanes, per-agent limits, retries and cancel
 - [ ] Lead agent: planning mode + orchestration MCP tools
-- [ ] Acceptance gates with retry
+- [x] Acceptance gates with retry, task executor, live end-to-end demo with real agents
 - [ ] Desktop shell (Electron + React)
 - [ ] Planning chat + plan editor + approval
 - [ ] Control room: task graph, live output, kill switch

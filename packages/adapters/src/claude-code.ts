@@ -27,10 +27,11 @@ export const claudeCode: AgentAdapter = {
     }
   },
   run(req, onOutput) {
-    const args = ["-p", req.prompt, "--output-format", "text"];
+    // Prompt on stdin: npm installs `claude` as a .cmd shim, and cmd.exe rejects line breaks in arguments.
+    const args = ["-p", "--output-format", "text"];
     if (req.model) args.push("--model", req.model);
     if (req.permission === "read-only") args.push("--permission-mode", "plan");
     if (req.permission === "auto") args.push("--permission-mode", "acceptEdits");
-    return runCli("claude", args, req.cwd, onOutput, req);
+    return runCli("claude", args, req.cwd, onOutput, { ...req, input: req.prompt });
   },
 };

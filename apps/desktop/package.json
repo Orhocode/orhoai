@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@orhoai/adapters": "workspace:*",
+    "@orhoai/core": "workspace:*",
     "@orhoai/shared": "workspace:*"
   },
   "devDependencies": {

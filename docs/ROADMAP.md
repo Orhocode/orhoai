@@ -2,7 +2,8 @@
 
 ## Phase 1 — Foundation (end-to-end loop)
 - [ ] Monorepo, CI, lint, test setup
-- [ ] Adapters: Claude Code, Codex, Antigravity CLI, Gemini CLI (headless) + detection
+- [x] Adapters: Claude Code, Codex, Antigravity CLI, Gemini CLI (headless) + detection
+- [x] Multiple accounts per agent and account switching
 - [ ] Event store (SQLite) and event model
 - [ ] Worktree manager
 - [ ] Scheduler with dependencies and parallel lanes

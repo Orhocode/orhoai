@@ -32,3 +32,20 @@ h1 { font-size: 22px; margin: 0 0 6px; }
 .pill.ok { background: rgba(47, 191, 113, 0.15); color: var(--ok); }
 .pill.off { background: #23262e; color: var(--muted); }
 .btn { background: var(--accent); color: white; border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; font: inherit; }
+.stack { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; max-width: 920px; }
+.small { font-size: 12px; }
+.row.left { justify-content: flex-start; }
+.row.right { justify-content: flex-end; }
+.accounts { display: flex; flex-direction: column; gap: 6px; }
+.account { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 8px; }
+.account.active { border-color: var(--accent); background: rgba(124, 108, 240, 0.08); }
+.radio { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.radio input { margin-top: 3px; accent-color: var(--accent); }
+.btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+.btn.ghost:hover { background: #1c1f27; }
+.btn.danger { color: #f07c7c; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.add { display: flex; gap: 8px; flex-wrap: wrap; }
+.add input { flex: 1; min-width: 180px; background: var(--bg); border: 1px solid var(--line); color: var(--text);
+  border-radius: 8px; padding: 7px 10px; font: inherit; }

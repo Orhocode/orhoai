@@ -1,19 +1,31 @@
 import type { AgentAdapter } from "./types.js";
-import { cliVersion, runCli } from "./cli.js";
+import { capture, cliVersion, runCli } from "./cli.js";
 
-/** OpenAI Codex CLI in non-interactive mode: `codex exec`. */
+/** OpenAI Codex CLI in non-interactive mode: `codex exec`. Accounts isolated by CODEX_HOME. */
 export const codex: AgentAdapter = {
   key: "codex",
   displayName: "Codex",
+  command: "codex",
+  accounts: {
+    mode: "isolated",
+    envVar: "CODEX_HOME",
+    loginCommand: ["codex", "login"],
+    logoutCommand: ["codex", "logout"],
+  },
   async detect() {
     const version = await cliVersion("codex");
     return { installed: !!version, version };
   },
+  async authStatus(env) {
+    const r = await capture("codex", ["login", "status"], env);
+    const line = r.out.split("\n").filter((l) => !l.startsWith("WARNING")).join(" ").trim();
+    return { loggedIn: r.code === 0 && /logged in/i.test(line) && !/not logged in/i.test(line), detail: line || undefined };
+  },
   run(req, onOutput) {
-    const args = ["exec"];
+    const args = ["exec", "--skip-git-repo-check"];
     if (req.model) args.push("--model", req.model);
     args.push("--sandbox", req.permission === "read-only" ? "read-only" : "workspace-write");
     args.push(req.prompt);
-    return runCli("codex", args, req.cwd, onOutput, req.signal, req.timeoutMs);
+    return runCli("codex", args, req.cwd, onOutput, req);
   },
 };

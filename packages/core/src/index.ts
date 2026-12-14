@@ -10,5 +10,6 @@
  *  - budget        per-agent and per-run spending limits
  *  - approvals     human-in-the-loop queue for risky actions
  */
+export * from "./accounts.js";
 export * from "./scheduler.js";
 export * from "./worktree-guard.js";

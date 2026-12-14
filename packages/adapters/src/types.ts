@@ -7,6 +7,8 @@ export interface AgentRunRequest {
   cwd: string;
   model?: string;
   permission: PermissionLevel;
+  /** Extra environment for the CLI, e.g. the selected account's config dir. */
+  env?: Record<string, string>;
   /** Abort the run after this many ms. */
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -21,6 +23,23 @@ export interface AgentRunResult {
   costUsd?: number;
 }
 
+export interface AuthStatus {
+  loggedIn: boolean;
+  /** Who is signed in, when the CLI reports it (e-mail, plan, method). */
+  detail?: string;
+}
+
+/**
+ * How an agent CLI supports more than one account.
+ * - "isolated": each account gets its own config directory through an environment
+ *   variable, so several accounts can be signed in and used side by side.
+ * - "single": the CLI keeps one sign-in for the whole OS user (e.g. in the system
+ *   keychain); switching means signing out and in again.
+ */
+export type AccountSupport =
+  | { mode: "isolated"; envVar: string; loginCommand: string[]; logoutCommand: string[] }
+  | { mode: "single"; loginCommand: string[]; logoutCommand: string[] };
+
 /**
  * Every coding agent plugs in through this interface.
  * Adding a new agent = one file implementing AgentAdapter.
@@ -29,8 +48,13 @@ export interface AgentAdapter {
   /** Stable key used in config, e.g. "claude-code". */
   readonly key: string;
   readonly displayName: string;
-  /** Is the CLI installed and signed in? */
+  /** Executable name. */
+  readonly command: string;
+  readonly accounts: AccountSupport;
+  /** Is the CLI installed? */
   detect(): Promise<{ installed: boolean; version?: string; detail?: string }>;
+  /** Is an account signed in for this environment? */
+  authStatus(env?: Record<string, string>): Promise<AuthStatus>;
   /** Run one headless turn. Output chunks are streamed through onOutput. */
   run(req: AgentRunRequest, onOutput: (chunk: string) => void): Promise<AgentRunResult>;
 }

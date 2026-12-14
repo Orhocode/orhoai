@@ -84,6 +84,24 @@ Interactive sessions (when the user opens an agent's pane) use a real PTY (`node
 instead of headless mode. Usage/cost is parsed from structured output where a CLI offers
 it (e.g. JSON output modes).
 
+### 4.1a Accounts
+Users often have several subscriptions (work / personal, free / paid) and switch between
+them. OrhoAI stores **account profiles** in `~/.orhoai/accounts.json` (or `$ORHOAI_HOME`).
+A profile is only a label, an optional default model (plans differ in which models they
+allow) and a config directory. **OrhoAI never sees passwords or tokens**: "Sign in" opens
+a terminal running the CLI's own login with the profile's environment.
+
+| Agent | Account support | How |
+|---|---|---|
+| Claude Code | many, side by side | `CLAUDE_CONFIG_DIR=<profile dir>`, `claude auth login` |
+| Codex | many, side by side | `CODEX_HOME=<profile dir>`, `codex login` |
+| Antigravity CLI | one per computer | sign-in lives in the OS credential store; switch = `agy logout` + `agy login` |
+| Gemini CLI | one per computer | not verified yet |
+
+Each agent has an *active account* (default: the CLI's own sign-in). Runs use the active
+account's environment and model unless a task overrides them. This is also the basis for
+Phase 2's quota-aware switching: when an account hits its limit, move to the next one.
+
 ### 4.2 Lead agent
 The lead is itself an adapter-driven agent (Claude Code by default) given an
 **orchestration toolset** via a local MCP server exposed by core:

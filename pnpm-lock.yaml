@@ -17,6 +17,9 @@ importers:
       '@orhoai/adapters':
         specifier: workspace:*
         version: link:../../packages/adapters
+      '@orhoai/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@orhoai/shared':
         specifier: workspace:*
         version: link:../../packages/shared

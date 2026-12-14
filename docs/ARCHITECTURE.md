@@ -28,7 +28,7 @@
 │                Event store (SQLite, append-only)  ·  Project memory           │
 └───────────────────────────────▲──────────────────────────────────────────────┘
                                 │ spawn (headless CLI / PTY)
-            claude -p   ·   codex exec   ·   gemini -p   ·   aider   ·   …
+            claude -p   ·   codex exec   ·   agy -p   ·   gemini -p   ·   …
 ```
 
 ## 3. Lifecycle of a run
@@ -69,6 +69,7 @@ interface AgentAdapter {
 |---|---|---|
 | Claude Code | `claude -p` | `--permission-mode plan / acceptEdits` |
 | Codex | `codex exec` | `--sandbox read-only / workspace-write` |
+| Antigravity CLI | `agy -p` | `--mode plan / accept-edits`, `--dangerously-skip-permissions` for auto |
 | Gemini CLI | `gemini -p` | `--yolo` for auto |
 
 Interactive sessions (when the user opens an agent's pane) use a real PTY (`node-pty`)
@@ -136,7 +137,7 @@ export default {
   lead: { adapter: "claude-code", model: "opus" },
   workers: [
     { id: "builder", adapter: "codex", permission: "auto" },
-    { id: "frontend", adapter: "gemini", permission: "auto" },
+    { id: "frontend", adapter: "antigravity", permission: "auto" },
     { id: "reviewer", adapter: "claude-code", role: "reviewer", permission: "read-only" },
   ],
   gates: ["pnpm typecheck", "pnpm test"],

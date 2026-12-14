@@ -4,7 +4,7 @@
 
 **The open-source agent development environment with an autonomous lead agent.**
 
-Plan with one lead agent. It splits the work, runs Claude Code, Codex, Gemini and other
+Plan with one lead agent. It splits the work, runs Claude Code, Codex, Antigravity and other
 coding agents in parallel, each in its own git worktree, gates every change on tests,
 reviews the diff and merges — while you watch from a live control room.
 
@@ -35,7 +35,7 @@ OrhoAI adds a **lead agent** on top:
 | Area | Highlights |
 |---|---|
 | **Lead agent** | planning chat · editable task tree · plan approval · dispatch · review · retry/reassign |
-| **Agents** | adapter per CLI: Claude Code, Codex, Gemini CLI, Aider, OpenCode, Ollama, … · roles & permission levels |
+| **Agents** | adapter per CLI: Claude Code, Codex, Antigravity CLI, Gemini CLI, Aider, OpenCode, Ollama, … · roles & permission levels |
 | **Isolation** | one git worktree per task · scoped files · no agent touches another's work |
 | **Quality gates** | tests / lint / typecheck must pass · lead reviews the diff · inline comments sent back to agents |
 | **Control room** | live terminals · task graph · status per agent · cost & quota meters · kill switch |
@@ -61,14 +61,15 @@ docs/               architecture and roadmap
 - Node.js 20+ and pnpm 9+
 - Git 2.40+
 - At least one coding agent CLI, signed in with your own account
-  (e.g. `claude`, `codex`, `gemini`). OrhoAI never handles your API keys or passwords;
+  (e.g. `claude`, `codex`, `agy`). OrhoAI never handles your API keys or passwords;
   it runs the CLIs you already use.
 
 ## Development
 
 ```bash
 pnpm install
-pnpm typecheck
+pnpm typecheck                     # build packages + typecheck everything
+pnpm --filter @orhoai/desktop dev  # run the desktop app with hot reload
 ```
 
 ## Contributing

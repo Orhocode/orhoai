@@ -1,0 +1,34 @@
+# Roadmap
+
+## Phase 1 — Foundation (end-to-end loop)
+- [ ] Monorepo, CI, lint, test setup
+- [ ] Adapters: Claude Code, Codex, Gemini CLI (headless) + detection
+- [ ] Event store (SQLite) and event model
+- [ ] Worktree manager
+- [ ] Scheduler with dependencies and parallel lanes
+- [ ] Lead agent: planning mode + orchestration MCP tools
+- [ ] Acceptance gates with retry
+- [ ] Desktop shell (Electron + React)
+- [ ] Planning chat + plan editor + approval
+- [ ] Control room: task graph, live output, kill switch
+
+## Phase 2 — Quality & control
+- [ ] Diff review with inline comments back to agents
+- [ ] Lead review and reassign on failure
+- [ ] Budgets, cost/token tracking, quota detection and account switching
+- [ ] Approval queue for risky actions
+- [ ] Project memory (`.orhoai/memory`)
+- [ ] Kanban board view
+- [ ] Interactive PTY panes, split view, command palette
+
+## Phase 3 — Ecosystem
+- [ ] More adapters: Aider, OpenCode, Ollama, Cursor CLI, Kimi, Qwen Code, …
+- [ ] Plugin system (adapters, panels, themes)
+- [ ] MCP server so external agents can join a run
+- [ ] Embedded browser pane
+- [ ] Scheduled runs and webhook triggers (GitHub, Slack)
+
+## Phase 4 — Anywhere
+- [ ] Remote hosts (SSH, cloud VMs)
+- [ ] Mobile companion: notifications and approvals
+- [ ] Multi-repo runs

@@ -1,0 +1,10 @@
+{
+  "name": "@orhoai/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "OrhoAI desktop app (Electron). Scaffolded in Phase 1.",
+  "scripts": {
+    "typecheck": "echo \"desktop app not scaffolded yet\""
+  }
+}

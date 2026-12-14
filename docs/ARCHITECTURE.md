@@ -1,0 +1,160 @@
+# OrhoAI Architecture
+
+> Status: design draft for Phase 1. Open an issue to discuss changes.
+
+## 1. Goals
+
+- **Lead-agent orchestration.** The user plans with one lead agent; the lead runs many
+  worker agents autonomously and reports back.
+- **Vendor neutral.** Any coding agent CLI can be a lead or a worker through an adapter.
+- **Safe by default.** Isolation per task, mandatory quality gates, approvals for risky
+  actions, budgets, and a full audit trail.
+- **Local first.** Runs on the user's machine with the user's own agent subscriptions.
+  No cloud relay, no key handling.
+- **Observable.** Everything the UI shows is derived from one append-only event log.
+
+## 2. System overview
+
+```
+┌─────────────────────────── Desktop app (Electron) ───────────────────────────┐
+│  Planning chat │ Plan editor │ Control room │ Panes: terminal / diff / browser │
+└───────────────────────────────▲──────────────────────────────────────────────┘
+                                │ IPC (typed events + commands)
+┌───────────────────────────────┴──── @orhoai/core ────────────────────────────┐
+│  Lead agent ─► Scheduler ─► Worker lanes ─► Gates ─► Review ─► Merge          │
+│       │            │             │            │                               │
+│   Planner      Worktrees     Adapters      Budget / Approvals                 │
+│                                                                               │
+│                Event store (SQLite, append-only)  ·  Project memory           │
+└───────────────────────────────▲──────────────────────────────────────────────┘
+                                │ spawn (headless CLI / PTY)
+            claude -p   ·   codex exec   ·   gemini -p   ·   aider   ·   …
+```
+
+## 3. Lifecycle of a run
+
+1. **Plan** — The user chats with the lead agent in *planning mode* (read-only access to
+   the repo). The lead asks clarifying questions, then emits a structured `Plan`:
+   tasks with `brief`, `scope`, `acceptance`, `dependsOn` and a suggested `assignee`.
+2. **Approve** — The plan is shown as an editable task tree. Nothing executes until the
+   user approves. Edits are recorded as events.
+3. **Schedule** — The scheduler picks tasks whose dependencies are done and starts them
+   in parallel lanes (configurable concurrency).
+4. **Execute** — For each task: create a worktree and branch
+   (`orhoai/<run>/<task>`), run the assigned adapter headless in it, stream output.
+5. **Gate** — Run the task's acceptance commands in the worktree. Failure → the output is
+   fed back to the same agent (up to `maxAttempts`), then the lead may reassign the task.
+6. **Review** — The lead reviews the diff against the brief and scope. It can approve,
+   request changes or escalate to the user (`needs-human`).
+7. **Merge** — Approved branches are merged into the run's integration branch in
+   dependency order; conflicts go back to a worker or to the user.
+8. **Report** — The lead summarises the run; the user merges the integration branch or
+   opens a PR.
+
+## 4. Components
+
+### 4.1 Adapters (`@orhoai/adapters`)
+One file per agent implementing `AgentAdapter`:
+
+```ts
+interface AgentAdapter {
+  key: string;                 // "claude-code"
+  displayName: string;
+  detect(): Promise<{ installed: boolean; version?: string }>;
+  run(req: AgentRunRequest, onOutput: (chunk: string) => void): Promise<AgentRunResult>;
+}
+```
+
+| Agent | Headless command | Permission mapping |
+|---|---|---|
+| Claude Code | `claude -p` | `--permission-mode plan / acceptEdits` |
+| Codex | `codex exec` | `--sandbox read-only / workspace-write` |
+| Gemini CLI | `gemini -p` | `--yolo` for auto |
+
+Interactive sessions (when the user opens an agent's pane) use a real PTY (`node-pty`)
+instead of headless mode. Usage/cost is parsed from structured output where a CLI offers
+it (e.g. JSON output modes).
+
+### 4.2 Lead agent
+The lead is itself an adapter-driven agent (Claude Code by default) given an
+**orchestration toolset** via a local MCP server exposed by core:
+
+`propose_plan`, `update_task`, `dispatch_task`, `get_task_output`, `get_diff`,
+`run_gate`, `approve_task`, `request_changes`, `ask_user`, `merge_task`.
+
+This keeps the lead swappable: any agent that speaks MCP can lead.
+
+### 4.3 Scheduler
+Dependency-aware queue with parallel lanes, per-agent concurrency limits and retry
+policy. Pure logic, fully unit-tested.
+
+### 4.4 Worktree manager
+Creates worktrees under `.orhoai/worktrees/<run>/<task>`, cleans them up after merge,
+and recovers orphaned worktrees on startup.
+
+### 4.5 Gates
+Acceptance commands run with a timeout in the task's worktree. Default gates come from
+`orhoai.config.ts` (e.g. `pnpm test`, `pnpm lint`); tasks may add their own.
+
+### 4.6 Budget & quotas
+Per-run and per-agent limits (USD, tokens, wall time, attempts). When a CLI hits its
+subscription limit, the lead can reassign to another agent.
+
+### 4.7 Approvals
+Actions classified as risky (push, delete, dependency install, network access outside
+an allowlist, merging to the default branch) pause and enter the approval queue.
+
+### 4.8 Event store
+SQLite, append-only. Every state change is an `OrhoEvent` (see `@orhoai/shared`).
+The UI is a projection of the event stream; runs can be replayed and resumed after a
+crash.
+
+### 4.9 Project memory
+`.orhoai/memory/` in the repo: typed notes (decision, pattern, warning, lesson) with an
+index injected into agent prompts. Committed with the code, so it travels with the repo.
+
+## 5. Desktop app
+
+| Screen | Purpose |
+|---|---|
+| **Planning chat** | Talk with the lead; plan preview builds up on the side |
+| **Plan editor** | Task tree: edit briefs, scope, acceptance, assignee; approve |
+| **Control room** | Task graph with live status, lanes, cost meters, decisions queue, kill switch |
+| **Agent pane** | Live terminal or chat view of one agent; send messages mid-run |
+| **Diff review** | Per-task diff, gate output, inline comments sent back to the agent |
+| **Settings** | Agents (detected CLIs), roles, permissions, budgets, gates |
+
+Stack: Electron + React + TypeScript, xterm.js terminals, Monaco diff editor,
+IPC events typed from `@orhoai/shared`.
+
+## 6. Configuration
+
+`orhoai.config.ts` at the repo root:
+
+```ts
+export default {
+  lead: { adapter: "claude-code", model: "opus" },
+  workers: [
+    { id: "builder", adapter: "codex", permission: "auto" },
+    { id: "frontend", adapter: "gemini", permission: "auto" },
+    { id: "reviewer", adapter: "claude-code", role: "reviewer", permission: "read-only" },
+  ],
+  gates: ["pnpm typecheck", "pnpm test"],
+  concurrency: 3,
+  budget: { perRunUsd: 20, maxAttemptsPerTask: 3 },
+};
+```
+
+## 7. Security model
+
+- Agents only write inside their own worktree; the main checkout is never touched
+  until merge.
+- OrhoAI never reads or stores API keys; each CLI uses its own login.
+- Secrets are redacted from the event log.
+- Risky actions require human approval; `auto` mode is opt-in per agent.
+
+## 8. Open questions
+
+- Electron vs Tauri for the shell (Electron chosen for `node-pty` + xterm maturity).
+- How much of the lead's reasoning to show by default in the control room.
+- Plugin API surface for third-party adapters and panels.

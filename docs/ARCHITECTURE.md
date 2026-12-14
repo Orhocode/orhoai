@@ -112,8 +112,22 @@ The lead is itself an adapter-driven agent (Claude Code by default) given an
 This keeps the lead swappable: any agent that speaks MCP can lead.
 
 ### 4.3 Scheduler
-Dependency-aware queue with parallel lanes, per-agent concurrency limits and retry
-policy. Pure logic, fully unit-tested.
+`Scheduler` runs an approved task graph:
+
+- The graph is validated first: unknown dependencies and cycles are rejected.
+- A task starts once all its dependencies are `done`. Ready tasks start in plan order up
+  to a global `concurrency` limit and optional per-agent limits (e.g. `{ codex: 1 }` for a
+  rate-limited plan).
+- Each attempt is delegated to an injected `execute(task, { attempt, previousFailure,
+  signal })` (worktree + adapter + gate in a real run). A failed or thrown attempt is
+  retried with the failure reason, up to `maxAttempts`.
+- A task out of attempts fails, and every task depending on it (transitively) is
+  cancelled; independent tasks keep running.
+- `cancel()` aborts running attempts through their `AbortSignal` and cancels the rest.
+- Every transition is a `task.status` event, so the event log projects to exactly the
+  scheduler's final state.
+
+The selection logic (`pickTasks`) is pure and unit-tested on its own.
 
 ### 4.4 Worktree manager
 `WorktreeManager` gives every task its own git worktree on branch `orhoai/<run>/<task>`,

@@ -1,4 +1,7 @@
-import type { Task } from "@orhoai/shared";
+import type { AgentId, OrhoEvent, RunId, Task, TaskId, TaskStatus } from "@orhoai/shared";
+import type { EventStore } from "./event-store.js";
+
+const FINAL: TaskStatus[] = ["done", "failed", "cancelled"];
 
 /**
  * Tasks whose dependencies are all done and that are waiting to run.
@@ -7,4 +10,193 @@ import type { Task } from "@orhoai/shared";
 export function readyTasks(tasks: Task[]): Task[] {
   const done = new Set(tasks.filter((t) => t.status === "done").map((t) => t.id));
   return tasks.filter((t) => t.status === "queued" && t.dependsOn.every((d) => done.has(d)));
+}
+
+/** Throw if a task depends on an unknown task or the dependencies form a cycle. */
+export function validateTaskGraph(tasks: Task[]): void {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  for (const t of tasks) {
+    for (const d of t.dependsOn) if (!byId.has(d)) throw new Error(`Task ${t.id} depends on unknown task ${d}`);
+  }
+  const state = new Map<TaskId, "visiting" | "done">();
+  const visit = (id: TaskId, path: TaskId[]) => {
+    if (state.get(id) === "done") return;
+    if (state.get(id) === "visiting") throw new Error(`Dependency cycle: ${[...path, id].join(" -> ")}`);
+    state.set(id, "visiting");
+    for (const d of byId.get(id)!.dependsOn) visit(d, [...path, id]);
+    state.set(id, "done");
+  };
+  for (const t of tasks) visit(t.id, []);
+}
+
+export interface Limits {
+  /** Tasks running at once across all agents. */
+  concurrency: number;
+  /** Tasks running at once per agent, e.g. { codex: 1 } for a rate-limited plan. */
+  perAgent?: Record<AgentId, number>;
+}
+
+/**
+ * Pure selection: which ready tasks to start now, given what is running and the limits.
+ * Order follows the plan order, so the lead's priorities are respected.
+ */
+export function pickTasks(tasks: Task[], limits: Limits): Task[] {
+  const running = tasks.filter((t) => t.status === "running");
+  let free = limits.concurrency - running.length;
+  const perAgentRunning = new Map<string, number>();
+  for (const t of running) perAgentRunning.set(t.assignee ?? "", (perAgentRunning.get(t.assignee ?? "") ?? 0) + 1);
+
+  const picked: Task[] = [];
+  for (const t of readyTasks(tasks)) {
+    if (free <= 0) break;
+    const agent = t.assignee ?? "";
+    const cap = limits.perAgent?.[agent];
+    const used = perAgentRunning.get(agent) ?? 0;
+    if (cap !== undefined && used >= cap) continue;
+    picked.push(t);
+    perAgentRunning.set(agent, used + 1);
+    free--;
+  }
+  return picked;
+}
+
+/** What running one task attempt produced. */
+export interface AttemptResult {
+  ok: boolean;
+  /** Why it failed; fed back to the agent on the next attempt. */
+  reason?: string;
+}
+
+/**
+ * Runs one attempt of a task: in a real run this creates the worktree, calls the
+ * adapter and runs the acceptance gate. `attempt` starts at 1; `previousFailure` is the
+ * reason the last attempt failed, so the agent can fix it.
+ */
+export type ExecuteTask = (
+  task: Task,
+  ctx: { attempt: number; previousFailure?: string; signal: AbortSignal },
+) => Promise<AttemptResult>;
+
+export interface SchedulerOptions {
+  runId: RunId;
+  tasks: Task[];
+  store: EventStore;
+  execute: ExecuteTask;
+  limits: Limits;
+  now?: () => string;
+}
+
+export interface SchedulerResult {
+  status: "done" | "failed" | "cancelled";
+  tasks: Task[];
+}
+
+/**
+ * Dependency-aware scheduler with parallel lanes, per-agent limits, retries and
+ * cancellation. Every state change is written to the event store, so the UI can
+ * follow along and a run can be resumed.
+ *
+ * - A task starts once all its dependencies are done.
+ * - A failed attempt is retried (with the failure reason) up to `maxAttempts`.
+ * - A task that runs out of attempts fails, and every task that depends on it,
+ *   directly or not, is cancelled.
+ */
+export class Scheduler {
+  private tasks: Map<TaskId, Task>;
+  private failures = new Map<TaskId, string>();
+  private controllers = new Map<TaskId, AbortController>();
+  private cancelled = false;
+  private wake?: () => void;
+
+  constructor(private opts: SchedulerOptions) {
+    validateTaskGraph(opts.tasks);
+    if (opts.limits.concurrency < 1) throw new Error("concurrency must be at least 1");
+    this.tasks = new Map(opts.tasks.map((t) => [t.id, { ...t, dependsOn: [...t.dependsOn] }]));
+  }
+
+  /** Current task snapshot. */
+  snapshot(): Task[] {
+    return [...this.tasks.values()].map((t) => ({ ...t }));
+  }
+
+  /** Stop the run: abort running attempts and cancel everything not finished. */
+  cancel(reason = "Run cancelled"): void {
+    if (this.cancelled) return;
+    this.cancelled = true;
+    for (const c of this.controllers.values()) c.abort();
+    for (const t of this.tasks.values()) if (!FINAL.includes(t.status)) this.setStatus(t, "cancelled", reason);
+    this.wake?.();
+  }
+
+  async run(): Promise<SchedulerResult> {
+    const inFlight = new Set<Promise<void>>();
+    for (;;) {
+      if (!this.cancelled) {
+        for (const t of pickTasks([...this.tasks.values()], this.opts.limits)) {
+          const p = this.attempt(t).finally(() => inFlight.delete(p));
+          inFlight.add(p);
+        }
+      }
+      if (inFlight.size === 0) break;
+      await new Promise<void>((resolve) => {
+        this.wake = resolve;
+        Promise.race(inFlight).then(resolve);
+      });
+    }
+    // Anything still queued could not start (a dependency failed or was cancelled).
+    for (const t of this.tasks.values()) if (t.status === "queued") this.setStatus(t, "cancelled", "Blocked by a failed dependency");
+
+    const all = this.snapshot();
+    const status = this.cancelled ? "cancelled" : all.every((t) => t.status === "done") ? "done" : "failed";
+    return { status, tasks: all };
+  }
+
+  private async attempt(t: Task): Promise<void> {
+    const controller = new AbortController();
+    this.controllers.set(t.id, controller);
+    t.attempts += 1;
+    this.setStatus(t, "running", t.attempts > 1 ? `Attempt ${t.attempts} of ${t.maxAttempts}` : undefined);
+
+    let result: AttemptResult;
+    try {
+      result = await this.opts.execute({ ...t }, {
+        attempt: t.attempts,
+        previousFailure: this.failures.get(t.id),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      result = { ok: false, reason: err instanceof Error ? err.message : String(err) };
+    } finally {
+      this.controllers.delete(t.id);
+    }
+
+    if (this.cancelled || t.status === "cancelled") return;
+    if (result.ok) {
+      this.setStatus(t, "done");
+      return;
+    }
+    const reason = result.reason ?? "Attempt failed";
+    this.failures.set(t.id, reason);
+    if (t.attempts < t.maxAttempts) {
+      this.setStatus(t, "queued", `Retrying: ${reason}`);
+    } else {
+      this.setStatus(t, "failed", reason);
+      this.cancelDependents(t.id);
+    }
+  }
+
+  private cancelDependents(failed: TaskId): void {
+    for (const t of this.tasks.values()) {
+      if (t.status === "queued" && t.dependsOn.includes(failed)) {
+        this.setStatus(t, "cancelled", `Dependency ${failed} failed`);
+        this.cancelDependents(t.id);
+      }
+    }
+  }
+
+  private setStatus(t: Task, status: TaskStatus, reason?: string): void {
+    t.status = status;
+    const event: OrhoEvent = { type: "task.status", taskId: t.id, status, reason, at: this.opts.now?.() ?? new Date().toISOString() };
+    this.opts.store.append(this.opts.runId, event);
+  }
 }

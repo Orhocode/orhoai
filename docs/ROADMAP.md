@@ -6,7 +6,7 @@
 - [x] Multiple accounts per agent and account switching
 - [x] Event store (append-only JSONL, SQLite later) and run projection
 - [x] Worktree manager
-- [ ] Scheduler with dependencies and parallel lanes
+- [x] Scheduler with dependencies, parallel lanes, per-agent limits, retries and cancel
 - [ ] Lead agent: planning mode + orchestration MCP tools
 - [ ] Acceptance gates with retry
 - [ ] Desktop shell (Electron + React)

@@ -5,7 +5,7 @@
 - [x] Adapters: Claude Code, Codex, Antigravity CLI, Gemini CLI (headless) + detection
 - [x] Multiple accounts per agent and account switching
 - [x] Event store (append-only JSONL, SQLite later) and run projection
-- [ ] Worktree manager
+- [x] Worktree manager
 - [ ] Scheduler with dependencies and parallel lanes
 - [ ] Lead agent: planning mode + orchestration MCP tools
 - [ ] Acceptance gates with retry

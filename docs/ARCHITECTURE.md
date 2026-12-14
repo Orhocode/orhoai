@@ -40,8 +40,8 @@
    user approves. Edits are recorded as events.
 3. **Schedule** — The scheduler picks tasks whose dependencies are done and starts them
    in parallel lanes (configurable concurrency).
-4. **Execute** — For each task: create a worktree and branch
-   (`orhoai/<run>/<task>`), run the assigned adapter headless in it, stream output.
+4. **Execute** — For each task: create a worktree (outside the repo) on branch
+   `orhoai/<run>/<task>`, run the assigned adapter headless in it, stream output.
 5. **Gate** — Run the task's acceptance commands in the worktree. Failure → the output is
    fed back to the same agent (up to `maxAttempts`), then the lead may reassign the task.
 6. **Review** — The lead reviews the diff against the brief and scope. It can approve,
@@ -116,8 +116,18 @@ Dependency-aware queue with parallel lanes, per-agent concurrency limits and ret
 policy. Pure logic, fully unit-tested.
 
 ### 4.4 Worktree manager
-Creates worktrees under `.orhoai/worktrees/<run>/<task>`, cleans them up after merge,
-and recovers orphaned worktrees on startup.
+`WorktreeManager` gives every task its own git worktree on branch `orhoai/<run>/<task>`,
+so agents never touch each other's files or the user's checkout.
+
+- Worktrees live **outside the repository**, under
+  `~/.orhoai/worktrees/<repo>-<hash>/<run>/<task>`: no `.gitignore` entry is needed and
+  tools that scan the project never see them.
+- `create` is idempotent; after `remove` the branch is kept, so re-creating resumes the
+  agent's committed work.
+- `commitAll` commits the agent's changes on the task branch (never on the user's branch);
+  `diff` shows the task's changes against a base ref, uncommitted ones included.
+- `recover` runs at startup: it prunes entries whose folder is gone and removes
+  worktrees of tasks that are no longer active, keeping their branches.
 
 ### 4.5 Gates
 Acceptance commands run with a timeout in the task's worktree. Default gates come from

@@ -15,3 +15,4 @@ export * from "./event-store.js";
 export * from "./projection.js";
 export * from "./scheduler.js";
 export * from "./worktree-guard.js";
+export * from "./worktrees.js";

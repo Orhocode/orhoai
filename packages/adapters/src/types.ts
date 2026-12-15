@@ -9,6 +9,12 @@ export interface AgentRunRequest {
   permission: PermissionLevel;
   /** Extra environment for the CLI, e.g. the selected account's config dir. */
   env?: Record<string, string>;
+  /**
+   * Shell commands the agent may run without asking, so it can check its own work
+   * before handing it in: the task's acceptance commands. Agents run in an isolated
+   * worktree, and OrhoAI runs the same commands in its gate afterwards anyway.
+   */
+  allowedCommands?: string[];
   /** Abort the run after this many ms. */
   timeoutMs?: number;
   signal?: AbortSignal;

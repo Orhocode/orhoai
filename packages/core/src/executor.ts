@@ -32,7 +32,9 @@ export function buildWorkerPrompt(task: Task, previousFailure?: string): string 
   ];
   if (task.scope.length) parts.push(`## Scope\nOnly change these files or globs:\n${task.scope.map((s) => `- ${s}`).join("\n")}`);
   if (task.acceptance.length) {
-    parts.push(`## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}`);
+    parts.push(
+      `## Acceptance\nThese commands must pass afterwards. You are allowed to run them: run them before you finish and fix anything that fails.\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}`,
+    );
   }
   if (previousFailure) parts.push(`## Your previous attempt failed\nFix this:\n\n${previousFailure}`);
   parts.push(`Do not commit; OrhoAI commits your changes after the checks pass. Do not push.`);
@@ -70,9 +72,11 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
 
     const env = o.accounts?.env(adapter) ?? {};
     const model = profile.model ?? o.accounts?.model(adapter);
+    const checks = [...(o.defaultGates ?? []), ...task.acceptance];
     const res = await adapter.run(
       {
         prompt: buildWorkerPrompt(task, previousFailure),
+        allowedCommands: checks,
         cwd: wt.path,
         model,
         permission: profile.permission,
@@ -104,7 +108,7 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       return { ok: true };
     }
 
-    const gates = [...(o.defaultGates ?? []), ...task.acceptance];
+    const gates = checks;
     if (gates.length) {
       emit({ type: "task.status", taskId: task.id, status: "verifying", at: now() });
       const gate = await runGate(gates, wt.path, { timeoutMs: o.gateTimeoutMs, signal });

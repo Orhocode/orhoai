@@ -1,6 +1,24 @@
 import type { AgentAdapter } from "./types.js";
 import { capture, cliVersion, collect, lastJson, runCli } from "./cli.js";
 
+/**
+ * Permission rules that let Claude Code run the task's check commands in print mode,
+ * where nobody can answer a permission prompt. Each command is allowed exactly; for
+ * package-manager scripts (`npm test`, `pnpm run lint`) the script is allowed with any
+ * extra arguments, so the agent can also run a single test file.
+ */
+export function bashRules(commands: string[]): string[] {
+  const rules = new Set<string>();
+  for (const raw of commands) {
+    const cmd = raw.trim();
+    if (!cmd) continue;
+    rules.add(`Bash(${cmd})`);
+    const pm = cmd.match(/^(npm|pnpm|yarn|bun)(\s+run)?\s+([\w:.-]+)/);
+    if (pm) rules.add(`Bash(${pm[0]}:*)`);
+  }
+  return [...rules];
+}
+
 /** Claude Code in headless mode: `claude -p`. Accounts isolated by CLAUDE_CONFIG_DIR. */
 export const claudeCode: AgentAdapter = {
   key: "claude-code",
@@ -32,6 +50,11 @@ export const claudeCode: AgentAdapter = {
     if (req.model) args.push("--model", req.model);
     if (req.permission === "read-only") args.push("--permission-mode", "plan");
     if (req.permission === "auto") args.push("--permission-mode", "acceptEdits");
+    if (req.permission !== "read-only" && req.allowedCommands?.length) {
+      args.push("--allowedTools", ...bashRules(req.allowedCommands));
+    }
+    // Workers don't need the user's MCP connectors; skipping them saves time and noise.
+    args.push("--strict-mcp-config");
     return runCli("claude", args, req.cwd, onOutput, { ...req, input: req.prompt });
   },
   async ask(req) {

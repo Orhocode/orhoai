@@ -180,6 +180,15 @@ output into the reason the agent sees on its next attempt.
 `scripts/demo-run.mjs` runs this end to end with real agents (Claude Code builds a
 module, Antigravity writes its tests) and prints the event stream live.
 
+**Workers can run their own checks.** The task's acceptance commands (and default gates)
+are passed to the adapter as `allowedCommands`, and the prompt tells the worker to run
+them before finishing. Claude Code gets them as exact `--allowedTools "Bash(<cmd>)"`
+rules (package-manager scripts also with extra arguments), since print mode cannot
+answer permission prompts; Codex `exec` and Antigravity in `auto` already run commands
+in their sandbox. The worker catches its own failures before the gate, which saves
+attempts. Workers also run with `--strict-mcp-config`: they don't need the user's MCP
+connectors.
+
 **Prompts go on stdin** for CLIs installed as `.cmd` shims (Claude Code, Gemini CLI):
 `cmd.exe` rejects line breaks in arguments. Codex also reads stdin (`codex exec -`).
 Antigravity does not read stdin, but it is a native binary, so a multi-line `-p=<prompt>`

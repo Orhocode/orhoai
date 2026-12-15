@@ -75,6 +75,15 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
     case "run.started":
       s.base = e.base;
       break;
+    case "task.reassigned": {
+      const t = s.tasks[e.taskId];
+      if (t) {
+        t.previousAssignees = [...(t.previousAssignees ?? []), e.from];
+        t.assignee = e.to;
+        t.attempts = 0;
+      }
+      break;
+    }
     case "task.feedback": {
       const t = s.tasks[e.taskId];
       if (t) t.feedback = e.comments;

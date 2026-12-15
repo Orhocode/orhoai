@@ -1408,3 +1408,10 @@ h1 {
 .run-body:has(.inspector.wide) {
   grid-template-columns: minmax(240px, 20%) minmax(260px, 1fr) minmax(560px, 50%);
 }
+
+.task-foot .handed {
+  color: var(--warn);
+  font-size: 12px;
+  text-decoration: line-through;
+  text-decoration-color: rgba(240, 179, 94, 0.5);
+}

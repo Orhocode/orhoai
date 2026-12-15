@@ -15,6 +15,7 @@ const en = {
   "diff.send": "Send {n} comment(s) to the agent",
   "diff.notYet": "You can comment on lines once the run has finished.",
   "diff.lastSent": "Last comments you sent:",
+  "run.reassigned": "Handed over after {from} failed all its attempts",
   "nav.usage": "Usage & limits",
   "usage.title": "Usage & limits",
   "usage.lede":
@@ -167,6 +168,7 @@ const tr: Record<Key, string> = {
   "diff.send": "{n} yorumu ajana gönder",
   "diff.notYet": "Çalışma bittiğinde satırlara yorum yazabilirsin.",
   "diff.lastSent": "Son gönderdiğin yorumlar:",
+  "run.reassigned": "{from} tüm denemelerde başarısız olunca devredildi",
   "nav.usage": "Kullanım ve limitler",
   "usage.title": "Kullanım ve limitler",
   "usage.lede":

@@ -267,6 +267,11 @@ function Board({
               </div>
               <div className="task-title">{t.title}</div>
               <div className="task-foot">
+                {t.previousAssignees?.length ? (
+                  <span className="handed" title={tr("run.reassigned", { from: t.previousAssignees.join(", ") })}>
+                    {t.previousAssignees.join(" → ")} →
+                  </span>
+                ) : null}
                 <span className="assignee" style={{ ["--c" as string]: colorOf[t.assignee ?? ""] ?? "#888" }}>
                   {t.assignee}
                 </span>

@@ -20,7 +20,7 @@
 ## Phase 2 — Quality & control
 
 - [x] Diff review with inline comments back to agents
-- [ ] Lead review and reassign on failure
+- [x] Lead review and reassign on failure
 - [x] Usage & limits screen, quota detection and automatic account switching (workers and lead)
 - [ ] Budgets (spending caps per run / agent)
 - [ ] Approval queue for risky actions

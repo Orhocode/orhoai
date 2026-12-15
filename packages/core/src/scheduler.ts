@@ -83,7 +83,19 @@ export interface SchedulerOptions {
   store: EventStore;
   execute: ExecuteTask;
   limits: Limits;
+  /**
+   * Called when a task has used all its attempts. Return another worker to hand it to
+   * (it starts over with fresh attempts), or undefined to let it fail. `tried` lists
+   * the workers that already failed this task.
+   */
+  reassign?: (task: Task, failure: string, tried: AgentId[]) => Promise<Reassignment | undefined>;
   now?: () => string;
+}
+
+export interface Reassignment {
+  assignee: AgentId;
+  /** Shown to the new worker next to the earlier failure. */
+  note?: string;
 }
 
 export interface SchedulerResult {
@@ -104,6 +116,7 @@ export interface SchedulerResult {
 export class Scheduler {
   private tasks: Map<TaskId, Task>;
   private failures = new Map<TaskId, string>();
+  private tried = new Map<TaskId, AgentId[]>();
   private controllers = new Map<TaskId, AbortController>();
   private cancelled = false;
   private wake?: () => void;
@@ -183,6 +196,36 @@ export class Scheduler {
     this.failures.set(t.id, reason);
     if (t.attempts < t.maxAttempts) {
       this.setStatus(t, "queued", `Retrying: ${reason}`);
+      return;
+    }
+    const tried = [...(this.tried.get(t.id) ?? []), t.assignee ?? ""];
+    this.tried.set(t.id, tried);
+    let next: Reassignment | undefined;
+    try {
+      next = await this.opts.reassign?.({ ...t }, reason, tried);
+    } catch {
+      next = undefined;
+    }
+    if (this.cancelled) return;
+    if (next && !tried.includes(next.assignee)) {
+      const from = t.assignee ?? "";
+      t.assignee = next.assignee;
+      t.attempts = 0;
+      this.failures.set(
+        t.id,
+        `Another agent (${from}) could not finish this task. Its last failure:\n${reason}` +
+          (next.note ? `\n\nNote from the lead: ${next.note}` : ""),
+      );
+      this.opts.store.append(this.opts.runId, {
+        type: "task.reassigned",
+        taskId: t.id,
+        from,
+        to: next.assignee,
+        reason,
+        note: next.note,
+        at: this.opts.now?.() ?? new Date().toISOString(),
+      });
+      this.setStatus(t, "queued", `Reassigned to ${next.assignee}`);
     } else {
       this.setStatus(t, "failed", reason);
       this.cancelDependents(t.id);

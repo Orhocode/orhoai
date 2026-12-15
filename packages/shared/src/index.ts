@@ -54,6 +54,8 @@ export interface Task {
   maxAttempts: number;
   worktreePath?: string;
   branch?: string;
+  /** Workers that failed this task before it was handed to the current assignee. */
+  previousAssignees?: AgentId[];
   /** The user's latest review comments; the worker addresses them on its next run. */
   feedback?: ReviewComment[];
 }
@@ -80,6 +82,16 @@ export type OrhoEvent =
   | { type: "plan.approved"; runId: RunId; at: string }
   /** Work started from this commit of the user's repository. */
   | { type: "run.started"; runId: RunId; base: string; at: string }
+  /** A task that failed all its attempts is handed to another worker. */
+  | {
+      type: "task.reassigned";
+      taskId: TaskId;
+      from: AgentId;
+      to: AgentId;
+      reason: string;
+      note?: string;
+      at: string;
+    }
   /** The user reviewed a finished task and asked for changes. */
   | { type: "task.feedback"; runId: RunId; taskId: TaskId; comments: ReviewComment[]; at: string }
   | { type: "task.status"; taskId: TaskId; status: TaskStatus; reason?: string; at: string }

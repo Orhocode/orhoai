@@ -6,8 +6,17 @@ import type { EventStore } from "./event-store.js";
 import { createTaskExecutor } from "./executor.js";
 import { describeGateFailure, runGate } from "./gates.js";
 import { projectRun } from "./projection.js";
+import { withAccountFailover } from "./failover.js";
+import {
+  buildReassignPrompt,
+  pickFallback,
+  reassignCandidates,
+  reassignSchema,
+  type ReassignDecision,
+} from "./reassign.js";
 import type { Reviewer } from "./review.js";
-import { Scheduler, type Limits, type SchedulerResult } from "./scheduler.js";
+import { revertWorktree } from "./worktree-guard.js";
+import { Scheduler, type Limits, type Reassignment, type SchedulerResult } from "./scheduler.js";
 import { WorktreeManager } from "./worktrees.js";
 
 /** Worktree id of the branch where all task branches are merged at the end. */
@@ -24,6 +33,8 @@ export interface OrchestratorOptions {
   /** The lead reviews every change before it counts as done. */
   review?: Reviewer;
   defaultGates?: string[];
+  /** Hand a task that failed all its attempts to another worker. Default true. */
+  reassign?: boolean;
   agentTimeoutMs?: number;
   gateTimeoutMs?: number;
   now?: () => string;
@@ -47,6 +58,8 @@ const MERGER = ["-c", "user.name=OrhoAI", "-c", "user.email=orhoai@localhost"];
  */
 export class Orchestrator {
   private scheduler?: Scheduler;
+  /** Tasks handed to another worker: their worktree already exists, keep it. */
+  private reassigned = new Set<string>();
 
   constructor(private o: OrchestratorOptions) {}
 
@@ -87,8 +100,9 @@ export class Orchestrator {
       tasks,
       limits: this.o.limits,
       now: this.o.now,
+      reassign: (task, failure, tried) => this.reassign(task, failure, tried),
       execute: async (task, ctx) => {
-        if (ctx.attempt === 1) {
+        if (ctx.attempt === 1 && !this.reassigned.has(task.id)) {
           const err = this.prepareWorktree(task, base);
           if (err) return { ok: false, reason: err };
         }
@@ -144,6 +158,66 @@ export class Orchestrator {
     // Rebuild the integration branch from scratch so it holds the revised task.
     this.o.worktrees.remove(this.o.runId, INTEGRATION, { deleteBranch: true });
     return { ...result, tasks: all, ...(await this.integrate(all, base)) };
+  }
+
+  /**
+   * A task failed all its attempts. Ask the lead (or, without one, pick a worker on a
+   * different agent) whether someone else should take it over. The worktree is reset to
+   * the task's starting point so the new worker starts clean.
+   */
+  private async reassign(task: Task, failure: string, tried: string[]): Promise<Reassignment | undefined> {
+    if (this.o.reassign === false) return undefined;
+    const candidates = reassignCandidates(this.o.workers, tried);
+    if (!candidates.length) return undefined;
+    let pick: Reassignment | undefined;
+    const lead = this.o.review;
+    if (lead?.adapter.ask) {
+      try {
+        const res = await withAccountFailover(
+          lead.adapter,
+          lead.accounts,
+          (env) =>
+            lead.adapter.ask!<ReassignDecision>({
+              prompt: buildReassignPrompt(task, failure, tried, candidates),
+              cwd: this.o.worktrees.repo,
+              schema: reassignSchema,
+              model: lead.model,
+              env,
+              timeoutMs: lead.timeoutMs ?? 10 * 60_000,
+            }),
+          (message) => this.decide(message),
+          lead.env,
+        );
+        this.o.store.append(this.o.runId, {
+          type: "agent.usage",
+          agentId: "lead",
+          inputTokens: res.inputTokens ?? 0,
+          outputTokens: res.outputTokens ?? 0,
+          costUsd: res.costUsd,
+          at: this.now(),
+        });
+        const d = res.data;
+        if (d.assignee === "none" || !candidates.some((c) => c.id === d.assignee)) {
+          this.decide(`${task.id} failed all its attempts; the lead will not hand it to another worker. ${d.note}`);
+          return undefined;
+        }
+        pick = { assignee: d.assignee, note: d.note };
+      } catch (err) {
+        this.decide(`The lead could not decide about ${task.id} (${(err as Error).message}); trying another worker.`);
+      }
+    }
+    if (!pick) {
+      const w = pickFallback(this.o.workers, tried);
+      if (!w) return undefined;
+      pick = { assignee: w.id };
+    }
+    const wt = this.o.worktrees.list().find((w) => w.runId === this.o.runId && w.taskId === task.id);
+    if (wt) revertWorktree(wt.path);
+    this.reassigned.add(task.id);
+    this.decide(
+      `${task.id} failed all its attempts with ${tried.at(-1)}; handing it to ${pick.assignee}.${pick.note ? ` ${pick.note}` : ""}`,
+    );
+    return pick;
   }
 
   /** For runs logged before `run.started` existed: the commit all task branches grew from. */

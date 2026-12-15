@@ -1,17 +1,16 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
 import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
-import { DEFAULT_ACCOUNT } from "@orhoai/core";
+import { DEFAULT_ACCOUNT, RunManager, writeProjectConfig, type TeamConfig } from "@orhoai/core";
 import type { AccountView, AgentView } from "../preload/api";
 import { captureDocs } from "./capture";
-import { RunManager } from "./runs";
 import { openTerminal } from "./terminal";
 
 let win: BrowserWindow | undefined;
 const send = (channel: string, ...args: unknown[]) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
 };
-const runs = new RunManager((runId, busy) => send("run:busy", runId, busy));
+const runs = new RunManager({ onBusy: (runId, busy) => send("run:busy", runId, busy) });
 const accounts = runs.accounts;
 runs.store.subscribe((e) => send("run:event", e));
 
@@ -129,6 +128,28 @@ ipcMain.handle("runs:events", (_e, runId: string) => runs.events(runId));
 ipcMain.handle("runs:config", (_e, runId: string) => runs.config(runId));
 ipcMain.handle("runs:busy", (_e, runId: string) => runs.isBusy(runId));
 ipcMain.handle("runs:create", (_e, input) => runs.create(input));
+ipcMain.handle("team:for", (_e, repo?: string) => {
+  try {
+    return { ...runs.teamFor(repo), leadCapable: runs.leadCapable() };
+  } catch (e) {
+    return { team: runs.lastTeam(), source: "last", leadCapable: runs.leadCapable(), error: (e as Error).message };
+  }
+});
+ipcMain.handle("team:saveProject", async (_e, repo: string, input: Partial<TeamConfig>) => {
+  const { team, errors } = runs.checkTeam(input);
+  if (!team) return { error: errors.join(" ") };
+  const { response } = await dialog.showMessageBox(win!, {
+    type: "question",
+    buttons: ["Save", "Cancel"],
+    defaultId: 0,
+    cancelId: 1,
+    title: "Save team",
+    message: "Save this team as the project's default?",
+    detail: `OrhoAI writes orhoai.config.json to:\n${repo}\n\nCommit it to share the team with everyone working on the project.`,
+  });
+  if (response !== 0) return { cancelled: true };
+  return { file: writeProjectConfig(repo, team) };
+});
 ipcMain.handle("runs:send", (_e, runId: string, text: string) => runs.send(runId, text));
 ipcMain.handle("runs:approve", (_e, runId: string) => runs.approve(runId));
 ipcMain.handle("runs:cancel", (_e, runId: string) => runs.cancel(runId));

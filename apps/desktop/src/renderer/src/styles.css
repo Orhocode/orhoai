@@ -245,3 +245,9 @@ h1 { font-size: 22px; margin: 0 0 6px; }
 .lang-switch button { flex: 1; padding: 5px 0; border: none; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; }
 .lang-switch button.on { background: #222637; color: var(--text); }
 .integration.bad { border-color: rgba(248,113,113,.4); background: linear-gradient(90deg, rgba(248,113,113,.10), rgba(248,113,113,.03)); color: var(--bad); flex-wrap: wrap; }
+.badge { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: rgba(60,198,180,.14); color: var(--accent-2); }
+.note-ok { margin: -4px 0 12px; color: var(--ok); }
+.advanced { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+.advanced .grow-field { flex: 1; min-width: 320px; }
+.advanced .grow-field input { width: 100%; }

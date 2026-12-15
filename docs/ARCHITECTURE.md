@@ -253,21 +253,32 @@ IPC events typed from `@orhoai/shared`.
 
 ## 6. Configuration
 
-`orhoai.config.ts` at the repo root:
+A repository can carry its team in **`orhoai.config.json`** at its root
+([schema](orhoai.config.schema.json)):
 
-```ts
-export default {
-  lead: { adapter: "claude-code", model: "opus" },
-  workers: [
-    { id: "builder", adapter: "codex", permission: "auto" },
-    { id: "frontend", adapter: "antigravity", permission: "auto" },
-    { id: "reviewer", adapter: "claude-code", role: "reviewer", permission: "read-only" },
+```json
+{
+  "lead": "claude-code",
+  "leadModel": "opus",
+  "workers": [
+    { "id": "builder", "adapter": "codex", "model": "gpt-5.6-luna" },
+    { "id": "tester", "adapter": "antigravity" }
   ],
-  gates: ["pnpm typecheck", "pnpm test"],
-  concurrency: 3,
-  budget: { perRunUsd: 20, maxAttemptsPerTask: 3 },
-};
+  "concurrency": 3,
+  "review": true,
+  "gates": ["npm run lint"],
+  "maxAttempts": 3
+}
 ```
+
+The format is JSON on purpose: reading a project config must never execute code from the
+repository. A new run uses the repository's config if present, otherwise the last team
+used (`~/.orhoai/team.json`). In the app, *Save as project default* writes the file after
+asking; commit it to share the team.
+
+`RunManager` (core) owns runs for any front end (desktop app, `pnpm orho`, MCP server):
+create (sandbox or a repo), the planning conversation, approve, cancel, and listing.
+Run settings are stored next to the event log, so every front end sees the same runs.
 
 ## 7. Security model
 

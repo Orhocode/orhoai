@@ -1,0 +1,97 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export interface TeamWorker {
+  /** kebab-case name the lead assigns tasks to, e.g. "builder". */
+  id: string;
+  /** Adapter key, e.g. "codex". */
+  adapter: string;
+  model?: string;
+}
+
+/** Who works on a run and how. Stored per project in `orhoai.config.json`. */
+export interface TeamConfig {
+  lead: string;
+  leadModel?: string;
+  workers: TeamWorker[];
+  /** Tasks running at once. */
+  concurrency: number;
+  /** The lead reviews every change before it counts as done. */
+  review: boolean;
+  /** Checks every task must pass in addition to its own, e.g. ["npm run lint"]. */
+  gates: string[];
+  /** Attempts per task before it fails. */
+  maxAttempts: number;
+}
+
+export const DEFAULT_TEAM: TeamConfig = {
+  lead: "claude-code",
+  workers: [
+    { id: "builder", adapter: "claude-code" },
+    { id: "tester", adapter: "antigravity" },
+  ],
+  concurrency: 3,
+  review: true,
+  gates: [],
+  maxAttempts: 3,
+};
+
+export const PROJECT_CONFIG = "orhoai.config.json";
+
+/**
+ * Check a team and fill in defaults. Returns the cleaned team, or every problem at once.
+ * `adapters` are the agent keys that exist; `leadCapable` those that can lead.
+ */
+export function normalizeTeam(
+  input: Partial<TeamConfig>,
+  opts: { adapters: string[]; leadCapable: string[] },
+): { team?: TeamConfig; errors: string[] } {
+  const errors: string[] = [];
+  const t: TeamConfig = {
+    lead: input.lead ?? DEFAULT_TEAM.lead,
+    leadModel: input.leadModel?.trim() || undefined,
+    workers: (input.workers ?? DEFAULT_TEAM.workers).map((w) => ({
+      id: String(w.id ?? "").trim().toLowerCase(),
+      adapter: String(w.adapter ?? ""),
+      model: w.model?.trim() || undefined,
+    })),
+    concurrency: input.concurrency ?? DEFAULT_TEAM.concurrency,
+    review: input.review ?? DEFAULT_TEAM.review,
+    gates: (input.gates ?? []).map((g) => String(g).trim()).filter(Boolean),
+    maxAttempts: input.maxAttempts ?? DEFAULT_TEAM.maxAttempts,
+  };
+  if (!opts.leadCapable.includes(t.lead)) errors.push(`"${t.lead}" cannot be the lead. Use one of: ${opts.leadCapable.join(", ")}.`);
+  if (!t.workers.length) errors.push("The team needs at least one worker.");
+  const seen = new Set<string>();
+  for (const w of t.workers) {
+    if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(w.id)) errors.push(`Worker name "${w.id}" must be kebab-case (a-z, 0-9, -).`);
+    if (seen.has(w.id)) errors.push(`Worker name "${w.id}" is used twice.`);
+    seen.add(w.id);
+    if (!opts.adapters.includes(w.adapter)) errors.push(`Worker "${w.id}" uses unknown agent "${w.adapter}".`);
+  }
+  if (!Number.isInteger(t.concurrency) || t.concurrency < 1 || t.concurrency > 16) errors.push("concurrency must be between 1 and 16.");
+  if (!Number.isInteger(t.maxAttempts) || t.maxAttempts < 1 || t.maxAttempts > 10) errors.push("maxAttempts must be between 1 and 10.");
+  return errors.length ? { errors } : { team: t, errors };
+}
+
+/**
+ * Read `orhoai.config.json` from a repository. JSON on purpose: reading a config must never
+ * execute code from the repository.
+ */
+export function readProjectConfig(repo: string): Partial<TeamConfig> | undefined {
+  const file = join(repo, PROJECT_CONFIG);
+  if (!existsSync(file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as Partial<TeamConfig>;
+  } catch (e) {
+    throw new Error(`${PROJECT_CONFIG} is not valid JSON: ${(e as Error).message}`);
+  }
+}
+
+export function writeProjectConfig(repo: string, team: TeamConfig): string {
+  const file = join(repo, PROJECT_CONFIG);
+  const { leadModel, ...rest } = team;
+  const out = { $schema: "https://raw.githubusercontent.com/Orhocode/orhoai/main/docs/orhoai.config.schema.json", ...rest, ...(leadModel ? { leadModel } : {}) };
+  writeFileSync(file, JSON.stringify(out, null, 2) + "\n");
+  return file;
+}

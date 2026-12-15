@@ -11,9 +11,10 @@
 - [x] Lead agent: diff review (approve / request changes, scope check)
 - [ ] Orchestration MCP server
 - [x] Acceptance gates with retry, task executor, live end-to-end demo with real agents
-- [ ] Desktop shell (Electron + React)
-- [ ] Planning chat + plan editor + approval
-- [ ] Control room: task graph, live output, kill switch
+- [x] Desktop shell (Electron + React)
+- [x] Planning chat + plan approval
+- [x] Control room: task board, live output, stop
+- [x] Team settings and `orhoai.config.json`
 
 ## Phase 2 — Quality & control
 - [ ] Diff review with inline comments back to agents

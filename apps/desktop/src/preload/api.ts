@@ -3,23 +3,16 @@ import type { StoredEvent } from "@orhoai/core/projection";
 
 export type { StoredEvent };
 
-export interface RunSummary {
-  runId: string;
-  goal: string;
-  phase: "planning" | "approved" | "running" | "finished";
-  createdAt: string;
-  repo: string;
-  sandbox: boolean;
-  tasksDone: number;
-  tasksTotal: number;
-  failed: boolean;
-  costUsd: number;
-}
+import type { NewRunInput, RunConfig, RunSummary, TeamConfig, TeamWorker } from "@orhoai/core";
 
-export interface WorkerInput {
-  id: string;
-  adapter: string;
-  model?: string;
+export type { NewRunInput, RunConfig, RunSummary, TeamConfig, TeamWorker };
+
+export interface TeamForRepo {
+  team: TeamConfig;
+  /** "project" = loaded from the repo's orhoai.config.json, "last" = the last used team. */
+  source: "project" | "last";
+  leadCapable: string[];
+  error?: string;
 }
 
 export interface ModelOption {
@@ -27,16 +20,6 @@ export interface ModelOption {
   label: string;
 }
 
-export interface NewRunInput {
-  goal: string;
-  /** Git repository to work in; omitted = a fresh sandbox repo. */
-  repo?: string;
-  lead: string;
-  leadModel?: string;
-  workers: WorkerInput[];
-  review: boolean;
-  concurrency: number;
-}
 export interface AccountView {
   id: string;
   label: string;
@@ -67,7 +50,11 @@ export interface OrhoApi {
   // Runs
   listRuns(): Promise<RunSummary[]>;
   runEvents(runId: string): Promise<StoredEvent[]>;
-  runConfig(runId: string): Promise<{ repo: string; sandbox: boolean; lead: string; workers: { id: string; adapter: string }[]; review: boolean }>;
+  runConfig(runId: string): Promise<RunConfig>;
+  /** The team a new run in this repo starts with (sandbox when repo is omitted). */
+  teamFor(repo?: string): Promise<TeamForRepo>;
+  /** Write orhoai.config.json to the repo after the user confirms. */
+  saveProjectTeam(repo: string, team: Partial<TeamConfig>): Promise<{ file?: string; error?: string; cancelled?: boolean }>;
   isBusy(runId: string): Promise<boolean>;
   createRun(input: NewRunInput): Promise<string>;
   sendMessage(runId: string, text: string): Promise<void>;

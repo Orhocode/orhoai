@@ -102,6 +102,14 @@ const en = {
   "agents.addSignIn": "Add and sign in",
   "agents.cancel": "Cancel",
   "lang.label": "Language",
+  "team.fromProject": "from orhoai.config.json",
+  "team.save": "Save as project default",
+  "team.saveHint": "Write this team to orhoai.config.json in the repository",
+  "team.saved": "Saved to {file}. Commit it to share the team.",
+  "team.advanced": "Advanced",
+  "team.gates": "Checks for every task",
+  "team.gatesHint": "Run after each task's own checks, e.g. lint or build. Separate commands with commas.",
+  "team.maxAttempts": "Attempts per task",
 };
 
 export type Key = keyof typeof en;
@@ -208,6 +216,14 @@ const tr: Record<Key, string> = {
   "agents.addSignIn": "Ekle ve giriş yap",
   "agents.cancel": "Vazgeç",
   "lang.label": "Dil",
+  "team.fromProject": "orhoai.config.json'dan",
+  "team.save": "Proje varsayılanı yap",
+  "team.saveHint": "Bu ekibi repodaki orhoai.config.json dosyasına yaz",
+  "team.saved": "{file} dosyasına kaydedildi. Ekibi paylaşmak için commit'le.",
+  "team.advanced": "Gelişmiş",
+  "team.gates": "Her görev için kontroller",
+  "team.gatesHint": "Her görevin kendi kontrollerinden sonra çalışır, ör. lint ya da build. Komutları virgülle ayır.",
+  "team.maxAttempts": "Görev başına deneme",
 };
 
 export type Lang = "en" | "tr";

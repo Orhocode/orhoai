@@ -1,0 +1,282 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
+import type { AgentProfile } from "@orhoai/shared";
+import { AccountStore } from "./accounts.js";
+import { FileEventStore, type StoredEvent } from "./event-store.js";
+import { PlanningSession } from "./lead.js";
+import { Orchestrator } from "./orchestrator.js";
+import { projectRun } from "./projection.js";
+import { DEFAULT_TEAM, normalizeTeam, readProjectConfig, type TeamConfig } from "./team.js";
+import { WorktreeManager } from "./worktrees.js";
+
+export interface RunSummary {
+  runId: string;
+  goal: string;
+  phase: "planning" | "approved" | "running" | "finished";
+  createdAt: string;
+  repo: string;
+  sandbox: boolean;
+  tasksDone: number;
+  tasksTotal: number;
+  failed: boolean;
+  costUsd: number;
+}
+
+export interface NewRunInput {
+  goal: string;
+  /** Git repository to work in; omitted = a fresh sandbox repo. */
+  repo?: string;
+  /** Team for this run; omitted = the repo's orhoai.config.json, else the last used team. */
+  team?: Partial<TeamConfig>;
+}
+
+/** Everything needed to plan and run, saved next to the run's event log. */
+export interface RunConfig extends TeamConfig {
+  runId: string;
+  repo: string;
+  sandbox: boolean;
+}
+
+export interface RunManagerOptions {
+  home?: string;
+  adapters?: AgentAdapter[];
+  /** Called when a run starts or stops doing background work (planning or executing). */
+  onBusy?: (runId: string, busy: boolean) => void;
+}
+
+/**
+ * Owns runs for one process (desktop app, MCP server, CLI): creating them, the planning
+ * conversation, approval, execution and cancellation. Run settings are saved next to the
+ * event log, so runs survive restarts and any OrhoAI front end can list them.
+ */
+export class RunManager {
+  readonly home: string;
+  readonly store: FileEventStore;
+  readonly accounts: AccountStore;
+  readonly adapters: AgentAdapter[];
+  private orchestrators = new Map<string, Orchestrator>();
+  private busy = new Set<string>();
+  private onBusy?: (runId: string, busy: boolean) => void;
+
+  constructor(o: RunManagerOptions = {}) {
+    this.home = o.home ?? process.env.ORHOAI_HOME ?? join(homedir(), ".orhoai");
+    this.store = new FileEventStore(join(this.home, "runs"));
+    this.accounts = new AccountStore(this.home);
+    this.adapters = o.adapters ?? builtinAdapters;
+    this.onBusy = o.onBusy;
+  }
+
+  private configPath(runId: string) {
+    if (!/^[\w-]+$/.test(runId)) throw new Error(`Invalid run id: ${runId}`);
+    return join(this.home, "runs", `${runId}.config.json`);
+  }
+
+  exists(runId: string): boolean {
+    return existsSync(this.configPath(runId));
+  }
+
+  config(runId: string): RunConfig {
+    if (!this.exists(runId)) throw new Error(`No run ${runId}`);
+    const raw = JSON.parse(readFileSync(this.configPath(runId), "utf8")) as RunConfig & { workers: (AgentProfile | TeamConfig["workers"][number])[] };
+    // Runs created before team configs existed have no gates / maxAttempts.
+    return { ...DEFAULT_TEAM, ...raw, gates: raw.gates ?? [], maxAttempts: raw.maxAttempts ?? DEFAULT_TEAM.maxAttempts };
+  }
+
+  adapter(key: string): AgentAdapter {
+    const a = this.adapters.find((x) => x.key === key);
+    if (!a) throw new Error(`Unknown agent ${key}`);
+    return a;
+  }
+
+  /** Agent keys that can lead (they answer with structured output). */
+  leadCapable(): string[] {
+    return this.adapters.filter((a) => typeof a.ask === "function").map((a) => a.key);
+  }
+
+  isBusy(runId: string) {
+    return this.busy.has(runId);
+  }
+
+  list(): RunSummary[] {
+    return this.store
+      .runs()
+      .filter((id) => this.exists(id))
+      .map((id) => this.summary(id))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  summary(runId: string): RunSummary {
+    const s = projectRun(runId, this.store.read(runId));
+    const cfg = this.config(runId);
+    const tasks = Object.values(s.tasks);
+    return {
+      runId,
+      goal: s.goal ?? "",
+      phase: s.phase,
+      createdAt: s.createdAt ?? "",
+      repo: cfg.repo,
+      sandbox: cfg.sandbox,
+      tasksDone: tasks.filter((t) => t.status === "done").length,
+      tasksTotal: tasks.length,
+      failed: tasks.some((t) => t.status === "failed"),
+      costUsd: s.totalCostUsd,
+    };
+  }
+
+  events(runId: string): StoredEvent[] {
+    return this.store.read(runId);
+  }
+
+  /** The team last used to start a run (the default team before that). */
+  lastTeam(): TeamConfig {
+    const f = join(this.home, "team.json");
+    return existsSync(f) ? { ...DEFAULT_TEAM, ...(JSON.parse(readFileSync(f, "utf8")) as Partial<TeamConfig>) } : DEFAULT_TEAM;
+  }
+
+  /**
+   * The team a new run in `repo` starts with: the repository's orhoai.config.json if it
+   * has one, else the last used team.
+   */
+  teamFor(repo?: string): { team: TeamConfig; source: "project" | "last" } {
+    const project = repo ? readProjectConfig(repo) : undefined;
+    if (project) {
+      const { team, errors } = this.checkTeam({ ...this.lastTeam(), ...project });
+      if (!team) throw new Error(`orhoai.config.json: ${errors.join(" ")}`);
+      return { team, source: "project" };
+    }
+    return { team: this.lastTeam(), source: "last" };
+  }
+
+  checkTeam(input: Partial<TeamConfig>) {
+    return normalizeTeam(input, { adapters: this.adapters.map((a) => a.key), leadCapable: this.leadCapable() });
+  }
+
+  /** A throwaway git repo, so a user can try OrhoAI without touching their projects. */
+  createSandbox(): string {
+    const repo = mkdtempSync(join(tmpdir(), "orhoai-sandbox-"));
+    const git = (...a: string[]) => execFileSync("git", a, { cwd: repo });
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "sandbox", private: true, scripts: { test: "node --test" } }, null, 2) + "\n");
+    git("add", ".");
+    git("-c", "user.name=OrhoAI", "-c", "user.email=orhoai@localhost", "commit", "-qm", "init");
+    return repo;
+  }
+
+  /** Check that a folder is a git repository with at least one commit. */
+  validateRepo(path: string): string | undefined {
+    try {
+      execFileSync("git", ["rev-parse", "HEAD"], { cwd: path, stdio: "pipe" });
+      return undefined;
+    } catch {
+      return "This folder is not a git repository with at least one commit.";
+    }
+  }
+
+  /** Create a run and start planning in the background. Returns the run id. */
+  create(input: NewRunInput): string {
+    if (!input.goal?.trim()) throw new Error("The goal is empty.");
+    const repo = input.repo ?? this.createSandbox();
+    const err = this.validateRepo(repo);
+    if (err) throw new Error(err);
+    const base = input.team ? { ...this.teamFor(input.repo).team, ...input.team } : this.teamFor(input.repo).team;
+    const { team, errors } = this.checkTeam(base);
+    if (!team) throw new Error(errors.join(" "));
+    const runId = `run-${new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14)}-${Math.random().toString(36).slice(2, 6)}`;
+    const cfg: RunConfig = { ...team, runId, repo, sandbox: !input.repo };
+    writeFileSync(this.configPath(runId), JSON.stringify(cfg, null, 2));
+    writeFileSync(join(this.home, "team.json"), JSON.stringify(team, null, 2));
+    void this.withBusy(runId, () => this.session(cfg).start(input.goal.trim()));
+    return runId;
+  }
+
+  private profiles(cfg: RunConfig): AgentProfile[] {
+    return cfg.workers.map((w) => ({
+      id: w.id,
+      adapter: w.adapter,
+      displayName: w.id[0]!.toUpperCase() + w.id.slice(1),
+      role: "worker",
+      permission: "auto",
+      model: w.model || undefined,
+    }));
+  }
+
+  private lead(cfg: RunConfig) {
+    const adapter = this.adapter(cfg.lead);
+    return { adapter, model: cfg.leadModel ?? this.accounts.model(adapter), env: this.accounts.env(adapter) };
+  }
+
+  private session(cfg: RunConfig) {
+    return new PlanningSession({
+      runId: cfg.runId,
+      store: this.store,
+      repo: cfg.repo,
+      lead: this.lead(cfg),
+      workers: this.profiles(cfg),
+      maxAttempts: cfg.maxAttempts,
+    });
+  }
+
+  /** Send a message to the lead while planning. Runs in the background. */
+  send(runId: string, text: string): void {
+    if (this.busy.has(runId)) throw new Error("The lead is still working on the previous message.");
+    const cfg = this.config(runId);
+    void this.withBusy(runId, () => this.session(cfg).send(text));
+  }
+
+  /** Approve the plan and run it in the background; progress arrives as events. */
+  approve(runId: string): void {
+    const cfg = this.config(runId);
+    const orch = new Orchestrator({
+      runId,
+      store: this.store,
+      worktrees: new WorktreeManager(cfg.repo, this.home),
+      workers: this.profiles(cfg),
+      adapters: this.adapters,
+      accounts: this.accounts,
+      limits: { concurrency: cfg.concurrency },
+      defaultGates: cfg.gates,
+      agentTimeoutMs: 20 * 60_000,
+      review: cfg.review ? this.lead(cfg) : undefined,
+    });
+    orch.approve();
+    this.orchestrators.set(runId, orch);
+    void this.withBusy(runId, async () => {
+      try {
+        await orch.execute();
+      } finally {
+        this.orchestrators.delete(runId);
+      }
+    });
+  }
+
+  cancel(runId: string): void {
+    this.orchestrators.get(runId)?.cancel();
+  }
+
+  /** Resolves when the run has no background work left (planning turn or execution). */
+  async idle(runId: string, pollMs = 500): Promise<void> {
+    while (this.busy.has(runId)) await new Promise((r) => setTimeout(r, pollMs));
+  }
+
+  private async withBusy(runId: string, fn: () => Promise<unknown>) {
+    this.busy.add(runId);
+    this.onBusy?.(runId, true);
+    try {
+      await fn();
+    } catch (err) {
+      this.store.append(runId, {
+        type: "chat.message",
+        runId,
+        role: "lead",
+        text: `⚠️ ${(err as Error).message}`,
+        at: new Date().toISOString(),
+      });
+    } finally {
+      this.busy.delete(runId);
+      this.onBusy?.(runId, false);
+    }
+  }
+}

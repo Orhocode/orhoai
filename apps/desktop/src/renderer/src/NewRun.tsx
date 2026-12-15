@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AgentView, ModelOption, WorkerInput } from "../../preload/api";
+import type { AgentView, ModelOption, TeamConfig, TeamWorker } from "../../preload/api";
 import { useI18n } from "./i18n";
 import { IconFolder, IconPlus, IconSpark, IconTrash, Logo } from "./icons";
 import { agentColor } from "./format";
@@ -32,27 +32,38 @@ function ModelSelect({ agent, value, onChange }: { agent: string; value?: string
 
 export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
   const { t } = useI18n();
+  const t_ = t;
   const [agents, setAgents] = useState<AgentView[]>([]);
   const [goal, setGoal] = useState("");
   const [repo, setRepo] = useState<string | undefined>();
   const [repoError, setRepoError] = useState<string>();
-  const [lead, setLead] = useState("claude-code");
-  const [leadModel, setLeadModel] = useState<string>();
-  const [workers, setWorkers] = useState<WorkerInput[]>([
-    { id: "builder", adapter: "claude-code" },
-    { id: "tester", adapter: "antigravity" },
-  ]);
-  const [review, setReview] = useState(true);
-  const [concurrency, setConcurrency] = useState(3);
+  const [team, setTeam] = useState<TeamConfig>();
+  const [teamSource, setTeamSource] = useState<"project" | "last">("last");
+  const [leadCapableKeys, setLeadCapableKeys] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string>();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string>();
+
+  // The team follows the chosen repo: its orhoai.config.json, else the last used team.
+  useEffect(() => {
+    setSaved(undefined);
+    window.orho.teamFor(repo).then((r) => {
+      setTeam(r.team);
+      setTeamSource(r.source);
+      setLeadCapableKeys(r.leadCapable);
+      if (r.error) setError(r.error);
+    });
+  }, [repo]);
+  const patch = (p: Partial<TeamConfig>) => team && setTeam({ ...team, ...p });
+  const workers = team?.workers ?? [];
+  const setWorkers = (w: TeamWorker[]) => patch({ workers: w });
 
   useEffect(() => {
     window.orho.listAgents().then(setAgents);
   }, []);
   const installed = agents.filter((a) => a.installed);
-  const leadCapable = installed.filter((a) => a.key === "claude-code" || a.key === "antigravity");
-  const update = (i: number, patch: Partial<WorkerInput>) => setWorkers(workers.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const leadCapable = installed.filter((a) => leadCapableKeys.includes(a.key));
+  const update = (i: number, p: Partial<TeamWorker>) => setWorkers(workers.map((x, k) => (k === i ? { ...x, ...p } : x)));
 
   const pick = async () => {
     const r = await window.orho.pickRepo();
@@ -63,25 +74,32 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
     }
   };
 
+  const clean = (): TeamConfig => ({
+    ...team!,
+    workers: workers.map((w) => ({ ...w, id: w.id.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-") })),
+  });
+
   const start = async () => {
     setStarting(true);
     setError(undefined);
     try {
-      const ids = workers.map((w) => w.id.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-"));
-      if (new Set(ids).size !== ids.length) throw new Error(t("new.uniqueNames"));
-      const runId = await window.orho.createRun({
-        goal: goal.trim(),
-        repo,
-        lead,
-        leadModel,
-        workers: workers.map((w, i) => ({ ...w, id: ids[i]! })),
-        review,
-        concurrency,
-      });
+      const t = clean();
+      if (new Set(t.workers.map((w) => w.id)).size !== t.workers.length) throw new Error(t_("new.uniqueNames"));
+      const runId = await window.orho.createRun({ goal: goal.trim(), repo, team: t });
       onCreated(runId);
     } catch (e) {
       setError((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
       setStarting(false);
+    }
+  };
+
+  const saveToProject = async () => {
+    if (!repo) return;
+    const r = await window.orho.saveProjectTeam(repo, clean());
+    if (r.error) setError(r.error);
+    else if (r.file) {
+      setSaved(r.file);
+      setTeamSource("project");
     }
   };
 
@@ -123,52 +141,82 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
         ))}
       </div>
 
-      <div className="team card">
-        <div className="team-head">
-          <h3>{t("new.team")}</h3>
-          <span className="muted small">{t("new.teamNote")}</span>
-        </div>
-        <div className="team-grid">
-          <label className="field">
-            <span>{t("new.lead")}</span>
-            <select value={lead} onChange={(e) => { setLead(e.target.value); setLeadModel(undefined); }}>
-              {leadCapable.map((a) => <option key={a.key} value={a.key}>{a.displayName}</option>)}
-            </select>
-          </label>
-          <label className="field wide">
-            <span>{t("new.leadModel")}</span>
-            <ModelSelect agent={lead} value={leadModel} onChange={setLeadModel} />
-          </label>
-          <label className="field">
-            <span>{t("new.parallel")}</span>
-            <select value={concurrency} onChange={(e) => setConcurrency(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n === 1 ? t("new.task") : t("new.tasks", { n })}</option>)}
-            </select>
-          </label>
-          <label className="field check">
-            <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-            <span>{t("new.review")}</span>
-          </label>
-        </div>
-        <div className="workers">
-          {workers.map((w, i) => (
-            <div className="worker-row" key={i}>
-              <span className="swatch" style={{ background: agentColor(i) }} />
-              <input value={w.id} onChange={(e) => update(i, { id: e.target.value })} />
-              <select value={w.adapter} onChange={(e) => update(i, { adapter: e.target.value, model: undefined })}>
-                {installed.map((a) => <option key={a.key} value={a.key}>{a.displayName}</option>)}
-              </select>
-              <ModelSelect agent={w.adapter} value={w.model} onChange={(model) => update(i, { model })} />
-              <button className="icon-btn" disabled={workers.length === 1} onClick={() => setWorkers(workers.filter((_, k) => k !== i))} title={t("new.removeWorker")}>
-                <IconTrash />
+      {team && (
+        <div className="team card">
+          <div className="team-head">
+            <h3>{t("new.team")}</h3>
+            <span className="muted small">{t("new.teamNote")}</span>
+            <span className="grow" />
+            {teamSource === "project" && <span className="badge">{t("team.fromProject")}</span>}
+            {repo && (
+              <button className="btn ghost small" onClick={saveToProject} title={t("team.saveHint")}>
+                {t("team.save")}
               </button>
+            )}
+          </div>
+          {saved && <div className="note-ok small">{t("team.saved", { file: saved })}</div>}
+          <div className="team-grid">
+            <label className="field">
+              <span>{t("new.lead")}</span>
+              <select value={team.lead} onChange={(e) => patch({ lead: e.target.value, leadModel: undefined })}>
+                {leadCapable.map((a) => <option key={a.key} value={a.key}>{a.displayName}</option>)}
+              </select>
+            </label>
+            <label className="field wide">
+              <span>{t("new.leadModel")}</span>
+              <ModelSelect agent={team.lead} value={team.leadModel} onChange={(leadModel) => patch({ leadModel })} />
+            </label>
+            <label className="field">
+              <span>{t("new.parallel")}</span>
+              <select value={team.concurrency} onChange={(e) => patch({ concurrency: Number(e.target.value) })}>
+                {[1, 2, 3, 4, 5, 6, 8].map((n) => <option key={n} value={n}>{n === 1 ? t("new.task") : t("new.tasks", { n })}</option>)}
+              </select>
+            </label>
+            <label className="field check">
+              <input type="checkbox" checked={team.review} onChange={(e) => patch({ review: e.target.checked })} />
+              <span>{t("new.review")}</span>
+            </label>
+          </div>
+          <div className="workers">
+            {workers.map((w, i) => (
+              <div className="worker-row" key={i}>
+                <span className="swatch" style={{ background: agentColor(i) }} />
+                <input value={w.id} onChange={(e) => update(i, { id: e.target.value })} />
+                <select value={w.adapter} onChange={(e) => update(i, { adapter: e.target.value, model: undefined })}>
+                  {installed.map((a) => <option key={a.key} value={a.key}>{a.displayName}</option>)}
+                </select>
+                <ModelSelect agent={w.adapter} value={w.model} onChange={(model) => update(i, { model })} />
+                <button className="icon-btn" disabled={workers.length === 1} onClick={() => setWorkers(workers.filter((_, k) => k !== i))} title={t("new.removeWorker")}>
+                  <IconTrash />
+                </button>
+              </div>
+            ))}
+            <button className="btn ghost small" onClick={() => setWorkers([...workers, { id: `worker${workers.length + 1}`, adapter: installed[0]?.key ?? "claude-code" }])}>
+              <IconPlus /> {t("new.addWorker")}
+            </button>
+          </div>
+          <details className="advanced">
+            <summary>{t("team.advanced")}</summary>
+            <div className="team-grid">
+              <label className="field grow-field">
+                <span>{t("team.gates")}</span>
+                <input
+                  placeholder="npm run lint, npm run build"
+                  value={team.gates.join(", ")}
+                  onChange={(e) => patch({ gates: e.target.value.split(",").map((g) => g.trim()).filter(Boolean) })}
+                />
+              </label>
+              <label className="field">
+                <span>{t("team.maxAttempts")}</span>
+                <select value={team.maxAttempts} onChange={(e) => patch({ maxAttempts: Number(e.target.value) })}>
+                  {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
             </div>
-          ))}
-          <button className="btn ghost small" onClick={() => setWorkers([...workers, { id: `worker${workers.length + 1}`, adapter: installed[0]?.key ?? "claude-code" }])}>
-            <IconPlus /> {t("new.addWorker")}
-          </button>
+            <p className="muted small">{t("team.gatesHint")}</p>
+          </details>
         </div>
-      </div>
+      )}
     </div>
   );
 }

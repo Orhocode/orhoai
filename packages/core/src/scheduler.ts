@@ -124,6 +124,7 @@ export class Scheduler {
   private controllers = new Map<TaskId, AbortController>();
   private cancelled = false;
   private draining?: string;
+  private running = false;
   private wake?: () => void;
 
   constructor(private opts: SchedulerOptions) {
@@ -150,6 +151,42 @@ export class Scheduler {
    * Stop starting new work, e.g. because the budget ran out. Running attempts finish;
    * tasks that would retry or are still waiting are cancelled with `reason`.
    */
+  /** Still starting or running work (tasks can be added or changed). */
+  isRunning(): boolean {
+    return this.running && !this.cancelled && !this.draining;
+  }
+
+  /** Add a task while the run works. Its dependencies must exist; it starts when they are done. */
+  addTask(task: Task): void {
+    if (!this.isRunning()) throw new Error("The run is no longer starting new work.");
+    if (this.tasks.has(task.id)) throw new Error(`There is already a task ${task.id}.`);
+    validateTaskGraph([...this.tasks.values(), task]);
+    const failed = task.dependsOn.filter((d) => ["failed", "cancelled"].includes(this.tasks.get(d)!.status));
+    if (failed.length) throw new Error(`${task.id} depends on ${failed.join(", ")}, which did not finish.`);
+    this.tasks.set(task.id, { ...task, dependsOn: [...task.dependsOn], status: "queued", attempts: 0 });
+    this.wake?.();
+  }
+
+  /** Change the instructions of a task that has not started yet. */
+  updateTask(id: TaskId, brief: string): void {
+    const t = this.tasks.get(id);
+    if (!t) throw new Error(`No task ${id}.`);
+    if (t.status !== "queued" || t.attempts > 0)
+      throw new Error(`${id} has already started; only waiting tasks can be changed.`);
+    t.brief = brief;
+  }
+
+  /** Stop one task (aborting it if it runs) and everything that depends on it. */
+  cancelTask(id: TaskId, reason: string): void {
+    const t = this.tasks.get(id);
+    if (!t) throw new Error(`No task ${id}.`);
+    if (FINAL.includes(t.status)) throw new Error(`${id} is already ${t.status}.`);
+    this.controllers.get(id)?.abort();
+    this.setStatus(t, "cancelled", reason);
+    this.cancelDependents(id);
+    this.wake?.();
+  }
+
   isDraining(): boolean {
     return !!this.draining;
   }
@@ -161,6 +198,7 @@ export class Scheduler {
   }
 
   async run(): Promise<SchedulerResult> {
+    this.running = true;
     const inFlight = new Set<Promise<void>>();
     for (;;) {
       if (!this.cancelled && !this.draining) {
@@ -175,6 +213,7 @@ export class Scheduler {
         Promise.race(inFlight).then(resolve);
       });
     }
+    this.running = false;
     // Anything still queued could not start (a dependency failed or was cancelled).
     for (const t of this.tasks.values())
       if (t.status === "queued") this.setStatus(t, "cancelled", this.draining ?? "Blocked by a failed dependency");

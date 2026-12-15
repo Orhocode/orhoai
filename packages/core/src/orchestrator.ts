@@ -6,6 +6,8 @@ import type { EventStore } from "./event-store.js";
 import { createTaskExecutor, type ExecutorOptions } from "./executor.js";
 import { describeGateFailure, runGate } from "./gates.js";
 import { projectRun } from "./projection.js";
+import { normalizePlan } from "./plan.js";
+import type { SteerAction } from "./steer.js";
 import { budgetUsed, describeSpend, runSpend, type Budget } from "./budget.js";
 import { withAccountFailover } from "./failover.js";
 import {
@@ -359,6 +361,71 @@ export class Orchestrator {
     }
     this.o.worktrees.remove(this.o.runId, INTEGRATION, { deleteBranch: true });
     return { ...result, ...(await this.integrate(result.tasks, base)) };
+  }
+
+  /** Can the running work still be changed (tasks added, changed or stopped)? */
+  isSteerable(): boolean {
+    return !!this.scheduler?.isRunning();
+  }
+
+  /**
+   * Apply the lead's changes to the running work, one by one. Returns a line per action
+   * saying what happened (a refused action does not stop the others).
+   */
+  steer(actions: SteerAction[]): string[] {
+    const out: string[] = [];
+    for (const a of actions) {
+      try {
+        if (!this.scheduler?.isRunning()) throw new Error("the run is no longer starting new work");
+        if (a.type === "cancel_task") {
+          this.scheduler.cancelTask(a.taskId, `Stopped at your request: ${a.reason}`);
+          out.push(`Stopped ${a.taskId}.`);
+        } else if (a.type === "update_task") {
+          this.scheduler.updateTask(a.taskId, a.brief);
+          this.o.store.append(this.o.runId, {
+            type: "task.updated",
+            runId: this.o.runId,
+            taskId: a.taskId,
+            brief: a.brief,
+            at: this.now(),
+          });
+          out.push(`Changed the instructions of ${a.taskId}.`);
+        } else {
+          const s = projectRun(this.o.runId, this.o.store.read(this.o.runId));
+          const existing = Object.values(s.tasks).map(
+            ({ id, title, brief, scope, acceptance, dependsOn, assignee }) => ({
+              id,
+              title,
+              brief,
+              scope,
+              acceptance,
+              dependsOn,
+              assignee: assignee ?? "",
+            }),
+          );
+          const { plan, errors } = normalizePlan(
+            { goal: s.goal ?? "", tasks: [...existing, a.task] },
+            { runId: this.o.runId, workers: this.o.workers, maxAttempts: Object.values(s.tasks)[0]?.maxAttempts },
+          );
+          if (!plan) throw new Error(errors.join(" "));
+          const task = plan.tasks.find((t) => t.id === a.task.id)!;
+          this.scheduler.addTask({ ...task, status: "queued" });
+          this.o.store.append(this.o.runId, {
+            type: "task.added",
+            runId: this.o.runId,
+            task: { ...task, status: "queued" },
+            at: this.now(),
+          });
+          out.push(`Added ${task.id}${task.dependsOn.length ? ` (after ${task.dependsOn.join(", ")})` : ""}.`);
+        }
+      } catch (err) {
+        out.push(
+          `Could not ${a.type.replace("_", " ")} ${"taskId" in a ? a.taskId : a.task.id}: ${(err as Error).message}`,
+        );
+      }
+    }
+    if (out.length) this.decide(out.join(" "));
+    return out;
   }
 
   cancel(): void {

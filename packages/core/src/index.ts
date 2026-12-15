@@ -28,6 +28,7 @@ export * from "./risk.js";
 export * from "./runs.js";
 export * from "./projection.js";
 export * from "./scheduler.js";
+export * from "./steer.js";
 export * from "./team.js";
 export * from "./usage.js";
 export * from "./worktree-guard.js";

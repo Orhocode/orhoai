@@ -82,6 +82,16 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
     case "run.started":
       s.base = e.base;
       break;
+    case "task.added":
+      s.tasks[e.task.id] = { ...e.task };
+      s.plan?.tasks.push({ ...e.task });
+      if (s.phase === "finished") s.phase = "running";
+      break;
+    case "task.updated": {
+      const t = s.tasks[e.taskId];
+      if (t) t.brief = e.brief;
+      break;
+    }
     case "task.reassigned": {
       const t = s.tasks[e.taskId];
       if (t) {

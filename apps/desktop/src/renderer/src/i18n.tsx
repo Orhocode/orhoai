@@ -81,6 +81,7 @@ const en = {
   "pe.add": "Add a task",
   "pe.cancel": "Cancel",
   "pe.save": "Save plan",
+  "chat.steer": "Write to the lead: add a task, change one that has not started, or stop one…",
   "nav.usage": "Usage & limits",
   "usage.title": "Usage & limits",
   "usage.lede":
@@ -309,6 +310,7 @@ const tr: Record<Key, string> = {
   "pe.add": "Görev ekle",
   "pe.cancel": "Vazgeç",
   "pe.save": "Planı kaydet",
+  "chat.steer": "Şefe yaz: görev ekle, başlamamış bir görevi değiştir ya da durdur…",
   "nav.usage": "Kullanım ve limitler",
   "usage.title": "Kullanım ve limitler",
   "usage.lede":

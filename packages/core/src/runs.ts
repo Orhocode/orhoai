@@ -9,6 +9,7 @@ import { ApprovalBroker } from "./approvals.js";
 import { FileEventStore, type StoredEvent } from "./event-store.js";
 import { PlanningSession } from "./lead.js";
 import { normalizePlan, type DraftPlan } from "./plan.js";
+import { buildSteerPrompt, steerSchema, type SteerTurn } from "./steer.js";
 import { INTEGRATION, Orchestrator, isRevisable } from "./orchestrator.js";
 import { applyStatus, mergeIntegration, openPullRequest, prBody, type ApplyStatus } from "./apply.js";
 import { projectRun } from "./projection.js";
@@ -402,6 +403,12 @@ export class RunManager {
 
   /** Send a message to the lead while planning. Runs in the background. */
   send(runId: string, text: string): void {
+    const orch = this.orchestrators.get(runId);
+    if (orch?.isSteerable()) return this.steer(runId, orch, text);
+    if (projectRun(runId, this.store.read(runId)).phase !== "planning")
+      throw new Error(
+        "The plan is already approved; the lead takes messages again only while the workers are running.",
+      );
     if (this.busy.has(runId)) throw new Error("The lead is still working on the previous message.");
     const cfg = this.config(runId);
     void this.withBusy(runId, () => this.session(cfg).send(text));
@@ -432,6 +439,61 @@ export class RunManager {
     });
     this.store.append(runId, { type: "plan.proposed", runId, plan, at });
     return { errors: [] };
+  }
+
+  private steering = new Set<string>();
+
+  /** The user writes while the workers run: the lead answers and may change the running work. */
+  private steer(runId: string, orch: Orchestrator, text: string): void {
+    if (this.steering.has(runId)) throw new Error("The lead is still answering your previous message.");
+    const cfg = this.config(runId);
+    const lead = this.lead(cfg);
+    if (!lead.adapter.ask) throw new Error(`${lead.adapter.displayName} cannot lead.`);
+    const at = () => new Date().toISOString();
+    this.store.append(runId, { type: "chat.message", runId, role: "user", text, at: at() });
+    this.steering.add(runId);
+    void (async () => {
+      try {
+        const s = projectRun(runId, this.store.read(runId));
+        const res = await withAccountFailover(
+          lead.adapter,
+          lead.accounts,
+          (env) =>
+            lead.adapter.ask!<SteerTurn>({
+              prompt: buildSteerPrompt(s, this.profiles(cfg), text, this.memoryFor(cfg)),
+              cwd: cfg.repo,
+              schema: steerSchema,
+              model: lead.model,
+              env,
+              timeoutMs: 5 * 60_000,
+            }),
+          (message) => this.store.append(runId, { type: "lead.decision", runId, message, at: at() }),
+          lead.env,
+        );
+        this.store.append(runId, {
+          type: "agent.usage",
+          agentId: "lead",
+          inputTokens: res.inputTokens ?? 0,
+          outputTokens: res.outputTokens ?? 0,
+          costUsd: res.costUsd,
+          at: at(),
+        });
+        const outcome = orch.steer(res.data.actions ?? []);
+        const failed = outcome.filter((o) => o.startsWith("Could not"));
+        const reply = failed.length ? `${res.data.reply}\n\n⚠️ ${failed.join("\n⚠️ ")}` : res.data.reply;
+        this.store.append(runId, { type: "chat.message", runId, role: "lead", text: reply, at: at() });
+      } catch (err) {
+        this.store.append(runId, {
+          type: "chat.message",
+          runId,
+          role: "lead",
+          text: `⚠️ ${(err as Error).message}`,
+          at: at(),
+        });
+      } finally {
+        this.steering.delete(runId);
+      }
+    })();
   }
 
   /** Approve the plan and run it in the background; progress arrives as events. */

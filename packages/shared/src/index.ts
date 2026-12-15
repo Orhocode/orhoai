@@ -84,6 +84,10 @@ export type OrhoEvent =
   | { type: "run.applied"; runId: RunId; kind: "merge" | "pr"; ref: string; branch: string; at: string }
   /** Work started from this commit of the user's repository. */
   | { type: "run.started"; runId: RunId; base: string; at: string }
+  /** The lead added a task while the run was working (the user asked for it). */
+  | { type: "task.added"; runId: RunId; task: Task; at: string }
+  /** The lead changed a task that has not started yet. */
+  | { type: "task.updated"; runId: RunId; taskId: TaskId; brief: string; at: string }
   /** A task that failed all its attempts is handed to another worker. */
   | {
       type: "task.reassigned";

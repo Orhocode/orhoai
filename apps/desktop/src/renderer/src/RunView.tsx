@@ -169,10 +169,14 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const planning = state.phase === "planning";
+  // While workers run, the user can still write to the lead (to add, change or stop tasks).
+  const working = !planning && busy && state.phase !== "finished";
+  const leadThinking = planning ? busy : working && state.messages.at(-1)?.role === "user";
+  const inputLocked = planning ? busy : leadThinking;
   useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [state.messages.length, busy]);
   const send = () => {
-    if (!text.trim() || busy) return;
-    window.orho.sendMessage(runId, text.trim());
+    if (!text.trim() || inputLocked) return;
+    void window.orho.sendMessage(runId, text.trim());
     setText("");
   };
   // While planning, only account switches matter (the lead's own quota ran out).
@@ -194,7 +198,7 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
             )}
           </div>
         ))}
-        {busy && planning && (
+        {leadThinking && (
           <div className="msg lead thinking">
             <div className="msg-who">{t("chat.lead")}</div>
             <span className="dots">
@@ -222,12 +226,12 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
         )}
         <div ref={end} />
       </div>
-      {planning ? (
+      {planning || working ? (
         <div className="chat-input">
           <textarea
-            placeholder={state.plan ? t("chat.askChanges") : t("chat.answer")}
+            placeholder={working ? t("chat.steer") : state.plan ? t("chat.askChanges") : t("chat.answer")}
             value={text}
-            disabled={busy}
+            disabled={inputLocked}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -236,7 +240,12 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
               }
             }}
           />
-          <button className="icon-btn send" disabled={busy || !text.trim()} onClick={send} title={t("chat.send")}>
+          <button
+            className="icon-btn send"
+            disabled={inputLocked || !text.trim()}
+            onClick={send}
+            title={t("chat.send")}
+          >
             <IconSend />
           </button>
         </div>

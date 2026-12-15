@@ -107,21 +107,32 @@ export function createServer(runs: RunManager): McpServer {
   server.registerTool(
     "send_message",
     {
-      description: "While planning: answer the lead's questions or ask for plan changes. Waits for the lead's answer.",
+      description:
+        "Write to the lead. While planning: answer its questions or ask for plan changes (waits for the answer). While the workers run: the lead can add a task, change one that has not started, or stop one; follow up with get_run.",
       inputSchema: { runId: z.string(), text: z.string().min(1) },
     },
     async ({ runId, text: message }) => {
       const err = missing(runId);
       if (err) return err;
-      if (state(runId).phase !== "planning") return fail("The plan is already approved.");
+      const planning = state(runId).phase === "planning";
+      const before = state(runId).messages.length;
       try {
         runs.send(runId, message);
       } catch (e) {
         return fail((e as Error).message);
       }
-      await settle(runId);
-      const s = state(runId);
-      return text(`Lead: ${lastLead(s)}${planText(s)}`);
+      if (planning) {
+        await settle(runId);
+        const s = state(runId);
+        return text(`Lead: ${lastLead(s)}${planText(s)}`);
+      }
+      // While workers run, wait only for the lead's reply (the run itself keeps going).
+      for (let i = 0; i < 600; i++) {
+        const s = state(runId);
+        if (s.messages.length > before + 1 && s.messages.at(-1)?.role === "lead") return text(`Lead: ${lastLead(s)}`);
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return text("The lead has not answered yet; check get_run later.");
     },
   );
 

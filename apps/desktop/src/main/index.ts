@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } from "electron";
 import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
 import { DEFAULT_ACCOUNT, RunManager, writeProjectConfig, type TeamConfig } from "@orhoai/core";
@@ -13,7 +13,19 @@ const send = (channel: string, ...args: unknown[]) => {
 };
 const runs = new RunManager({ onBusy: (runId, busy) => send("run:busy", runId, busy) });
 const accounts = runs.accounts;
-runs.store.subscribe((e) => send("run:event", e));
+runs.store.subscribe((e) => {
+  send("run:event", e);
+  // An approval blocks a task until the user answers: tell them even if the window is in the background.
+  if (e.event.type === "approval.requested" && Notification.isSupported() && !win?.isFocused()) {
+    const n = new Notification({ title: "OrhoAI: approval needed", body: e.event.action });
+    n.on("click", () => {
+      win?.show();
+      win?.focus();
+      send("run:open", e.runId);
+    });
+    n.show();
+  }
+});
 
 function adapter(key: string): AgentAdapter {
   const a = builtinAdapters.find((x) => x.key === key);
@@ -165,6 +177,14 @@ ipcMain.handle("memory:get", (_e, repo: string) => ({
   shared: runs.memory.shared(repo),
 }));
 ipcMain.handle("memory:set", (_e, repo: string, text: string) => runs.memory.write(repo, text));
+ipcMain.handle("runs:resolveApproval", (_e, runId: string, id: string, approved: boolean, note?: string) => {
+  try {
+    runs.resolveApproval(runId, id, approved, note);
+    return {};
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+});
 ipcMain.handle("runs:diff", (_e, runId: string, taskId: string) => runs.diff(runId, taskId));
 ipcMain.handle("runs:revise", (_e, runId: string, taskId: string, comments: ReviewComment[]) => {
   try {

@@ -66,6 +66,10 @@ export interface OrhoApi {
   /** Project memory: private notes (editable) and notes committed in the repo's .orhoai/memory.md. */
   getMemory(repo: string): Promise<{ notes: string; shared: string }>;
   setMemory(repo: string, text: string): Promise<void>;
+  /** Approve or reject a risky change that waits for the user. */
+  resolveApproval(runId: string, id: string, approved: boolean, note?: string): Promise<{ error?: string }>;
+  /** The main process asks to show a run (e.g. after a notification click). */
+  onOpenRun(listener: (runId: string) => void): () => void;
   /** A task's committed changes as a unified diff ("" if none). */
   taskDiff(runId: string, taskId: string): Promise<string>;
   /** Send a finished task back to its worker with review comments. */

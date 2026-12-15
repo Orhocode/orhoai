@@ -14,6 +14,12 @@ const api: OrhoApi = {
   approveRun: (runId) => ipcRenderer.invoke("runs:approve", runId),
   getMemory: (repo) => ipcRenderer.invoke("memory:get", repo),
   setMemory: (repo, text) => ipcRenderer.invoke("memory:set", repo, text),
+  resolveApproval: (runId, id, approved, note) => ipcRenderer.invoke("runs:resolveApproval", runId, id, approved, note),
+  onOpenRun: (listener) => {
+    const h = (_e: unknown, runId: string) => listener(runId);
+    ipcRenderer.on("run:open", h);
+    return () => ipcRenderer.removeListener("run:open", h);
+  },
   taskDiff: (runId, taskId) => ipcRenderer.invoke("runs:diff", runId, taskId),
   reviseTask: (runId, taskId, comments) => ipcRenderer.invoke("runs:revise", runId, taskId, comments),
   cancelRun: (runId) => ipcRenderer.invoke("runs:cancel", runId),

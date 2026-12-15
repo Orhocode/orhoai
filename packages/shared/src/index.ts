@@ -100,5 +100,13 @@ export type OrhoEvent =
   | { type: "lead.decision"; runId: RunId; message: string; at: string }
   /** Planning conversation between the user and the lead agent. */
   | { type: "chat.message"; runId: RunId; role: "user" | "lead"; text: string; at: string }
-  | { type: "approval.requested"; id: string; runId: RunId; action: string; detail: string; at: string }
-  | { type: "approval.resolved"; id: string; approved: boolean; at: string };
+  | {
+      type: "approval.requested";
+      id: string;
+      runId: RunId;
+      taskId?: TaskId;
+      action: string;
+      detail: string;
+      at: string;
+    }
+  | { type: "approval.resolved"; id: string; approved: boolean; note?: string; at: string };

@@ -35,6 +35,11 @@ export interface TeamConfig {
   budgetUsd?: number;
   /** Same, counted in tokens (input + output), for CLIs that report no cost. */
   budgetTokens?: number;
+  /**
+   * Ask the user before accepting risky changes: new dependencies, deleted files, CI or
+   * Docker config, files that usually hold secrets. Default true.
+   */
+  approvals?: boolean;
 }
 
 export const DEFAULT_TEAM: TeamConfig = {
@@ -77,6 +82,7 @@ export function normalizeTeam(
     maxAttempts: input.maxAttempts ?? DEFAULT_TEAM.maxAttempts,
     budgetUsd: input.budgetUsd || undefined,
     budgetTokens: input.budgetTokens || undefined,
+    approvals: input.approvals ?? true,
   };
   if (!opts.leadCapable.includes(t.lead))
     errors.push(`"${t.lead}" cannot be the lead. Use one of: ${opts.leadCapable.join(", ")}.`);

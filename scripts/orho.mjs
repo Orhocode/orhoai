@@ -131,7 +131,25 @@ runs.store.subscribe(({ runId: r, event: e }) => {
     );
   } else if (e.type === "lead.decision") console.log(`${time} ${c.dim}→ ${e.message.split("\n")[0]}${c.reset}`);
   else if (e.type === "agent.output") process.stdout.write(`${color[e.agentId] ?? ""}${e.chunk}${c.reset}`);
+  else if (e.type === "approval.requested") askApproval(e);
 });
+
+/** Risky changes wait for a yes in the terminal, one at a time. */
+let approvalQueue = Promise.resolve();
+function askApproval(e) {
+  approvalQueue = approvalQueue.then(async () => {
+    const q = createInterface({ input: process.stdin, output: process.stdout });
+    console.log(`\n${c.yellow}${c.bold}Needs your approval: ${e.action}${c.reset}\n${c.dim}${e.detail}${c.reset}`);
+    const a = (await q.question(`${c.bold}Approve? [y/N, or a note to reject with]${c.reset} `)).trim();
+    q.close();
+    const yes = /^(y|yes|e|evet)$/i.test(a);
+    try {
+      runs.resolveApproval(runId, e.id, yes, yes || /^(n|no|h|hayır)?$/i.test(a) ? undefined : a);
+    } catch (err) {
+      console.log(`${c.red}${err.message}${c.reset}`);
+    }
+  });
+}
 
 runs.approve(runId);
 console.log(`\n${c.green}${c.bold}Approved. Workers are starting.${c.reset} ${c.dim}(Ctrl+C cancels)${c.reset}`);

@@ -315,6 +315,14 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
             </div>
             <p className="muted small">{t("team.gatesHint")}</p>
             <p className="muted small">{t("team.budgetHint")}</p>
+            <label className="field check">
+              <input
+                type="checkbox"
+                checked={team.approvals !== false}
+                onChange={(e) => patch({ approvals: e.target.checked })}
+              />
+              <span>{t("team.approvals")}</span>
+            </label>
           </details>
           {repo && <MemoryEditor repo={repo} />}
         </div>

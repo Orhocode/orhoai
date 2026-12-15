@@ -3,7 +3,7 @@ import type { AgentAdapter } from "@orhoai/adapters";
 import type { AgentProfile, ReviewComment, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
 import type { EventStore } from "./event-store.js";
-import { createTaskExecutor } from "./executor.js";
+import { createTaskExecutor, type ExecutorOptions } from "./executor.js";
 import { describeGateFailure, runGate } from "./gates.js";
 import { projectRun } from "./projection.js";
 import { budgetUsed, describeSpend, runSpend, type Budget } from "./budget.js";
@@ -38,6 +38,8 @@ export interface OrchestratorOptions {
   memory?: string;
   /** Stop starting new work once the run has used this much. */
   budget?: Budget;
+  /** Risky changes wait for the user's yes before they are committed. */
+  approvals?: ExecutorOptions["approvals"];
   /** Hand a task that failed all its attempts to another worker. Default true. */
   reassign?: boolean;
   agentTimeoutMs?: number;
@@ -279,6 +281,7 @@ export class Orchestrator {
       review: this.o.review,
       defaultGates: this.o.defaultGates,
       memory: this.o.memory,
+      approvals: this.o.approvals,
       agentTimeoutMs: this.o.agentTimeoutMs,
       gateTimeoutMs: this.o.gateTimeoutMs,
       now: this.o.now,

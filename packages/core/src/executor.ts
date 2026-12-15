@@ -17,7 +17,9 @@ import {
 import type { ExecuteTask } from "./scheduler.js";
 import { memorySection } from "./memory.js";
 import { AccountFailover, isLimitError, quotaExhausted, withAccountFailover } from "./failover.js";
-import { changedFiles, revertWorktree } from "./worktree-guard.js";
+import type { ApprovalBroker } from "./approvals.js";
+import { assessRisk, type RiskKind } from "./risk.js";
+import { changedFiles, deletedFiles, revertWorktree } from "./worktree-guard.js";
 import type { WorktreeManager } from "./worktrees.js";
 
 export interface ExecutorOptions {
@@ -35,6 +37,8 @@ export interface ExecutorOptions {
   review?: Reviewer;
   /** What OrhoAI remembers about this project; shown to every worker. */
   memory?: string;
+  /** Risky changes (new dependencies, deletions, CI, secrets) wait for the user's yes before they are committed. */
+  approvals?: { broker: ApprovalBroker; kinds?: RiskKind[] };
   /** Run before each task's own acceptance commands, e.g. ["pnpm typecheck"]. */
   defaultGates?: string[];
   agentTimeoutMs?: number;
@@ -289,6 +293,40 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
         at: now(),
       });
       if (!approved) return { ok: false, reason: describeReview(verdict) };
+    }
+
+    if (o.approvals) {
+      const changed = changedFiles(wt.path);
+      const risks = assessRisk(
+        { changed, deleted: deletedFiles(wt.path), diff: o.worktrees.diff(wt, "HEAD") },
+        o.approvals.kinds,
+      );
+      for (const risk of risks) {
+        emit({ type: "task.status", taskId: task.id, status: "needs-human", reason: risk.action, at: now() });
+        const answer = await o.approvals.broker.request(
+          {
+            runId: o.runId,
+            taskId: task.id,
+            action: `${task.id}: ${risk.action}`,
+            detail: [risk.files.map((f) => `- ${f}`).join("\n"), risk.diff].filter(Boolean).join("\n\n"),
+          },
+          signal,
+        );
+        if (signal.aborted) return { ok: false, reason: "Cancelled" };
+        if (!answer.approved) {
+          emit({
+            type: "lead.decision",
+            runId: o.runId,
+            message: `You did not approve ${task.id} (${risk.action.toLowerCase()}). Sending it back to its worker.`,
+            at: now(),
+          });
+          revertWorktree(wt.path);
+          return {
+            ok: false,
+            reason: `The user did not approve this part of your change: ${risk.action} (${risk.files.join(", ")}).${answer.note ? ` The user said: ${answer.note}` : ""} Do the task without it.`,
+          };
+        }
+      }
     }
 
     o.worktrees.commitAll(

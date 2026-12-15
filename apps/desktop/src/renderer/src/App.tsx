@@ -23,8 +23,10 @@ export function App() {
       clearTimeout(timer);
       timer = setTimeout(refresh, 400);
     });
+    const offOpen = window.orho.onOpenRun((runId) => setView({ kind: "run", runId }));
     return () => {
       off();
+      offOpen();
       clearTimeout(timer);
     };
   }, []);
@@ -59,6 +61,7 @@ export function App() {
                   {r.tasksTotal ? ` · ${r.tasksDone}/${r.tasksTotal}` : ""} · {timeAgo(r.createdAt, t, lang)}
                   {r.costUsd ? ` · ${money(r.costUsd)}` : ""}
                 </span>
+                {r.approvals > 0 && <span className="badge-approval">{t("approvals.count", { n: r.approvals })}</span>}
               </span>
             </button>
           ))}

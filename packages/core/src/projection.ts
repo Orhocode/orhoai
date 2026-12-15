@@ -5,6 +5,7 @@ export type { StoredEvent };
 
 export interface PendingApproval {
   id: string;
+  taskId?: string;
   action: string;
   detail: string;
   at: string;
@@ -118,7 +119,7 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
       s.messages.push({ role: e.role, text: e.text, at: e.at });
       break;
     case "approval.requested":
-      s.approvals.push({ id: e.id, action: e.action, detail: e.detail, at: e.at });
+      s.approvals.push({ id: e.id, taskId: e.taskId, action: e.action, detail: e.detail, at: e.at });
       break;
     case "approval.resolved":
       s.approvals = s.approvals.filter((a) => a.id !== e.id);

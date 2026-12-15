@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter, type QuotaReport } from "@orhoai/adapters";
 import type { AgentProfile, ReviewComment } from "@orhoai/shared";
 import { AccountStore } from "./accounts.js";
+import { ApprovalBroker } from "./approvals.js";
 import { FileEventStore, type StoredEvent } from "./event-store.js";
 import { PlanningSession } from "./lead.js";
 import { Orchestrator, isRevisable } from "./orchestrator.js";
@@ -39,6 +40,8 @@ export interface RunSummary {
   tasksTotal: number;
   failed: boolean;
   costUsd: number;
+  /** Approvals waiting for the user. */
+  approvals: number;
 }
 
 export interface NewRunInput {
@@ -73,6 +76,7 @@ export class RunManager {
   readonly store: FileEventStore;
   readonly accounts: AccountStore;
   readonly memory: ProjectMemory;
+  readonly approvals: ApprovalBroker;
   readonly adapters: AgentAdapter[];
   private orchestrators = new Map<string, Orchestrator>();
   private busy = new Set<string>();
@@ -83,6 +87,7 @@ export class RunManager {
     this.store = new FileEventStore(join(this.home, "runs"));
     this.accounts = new AccountStore(this.home);
     this.memory = new ProjectMemory(this.home);
+    this.approvals = new ApprovalBroker(this.store);
     this.adapters = o.adapters ?? builtinAdapters;
     this.onBusy = o.onBusy;
   }
@@ -148,7 +153,14 @@ export class RunManager {
       tasksTotal: tasks.length,
       failed: tasks.some((t) => t.status === "failed"),
       costUsd: s.totalCostUsd,
+      approvals: s.approvals.length,
     };
+  }
+
+  /** The user answers a pending approval (approve or reject, with an optional note). */
+  resolveApproval(runId: string, id: string, approved: boolean, note?: string): void {
+    if (!this.approvals.resolve(runId, id, { approved, note: note?.trim() || undefined }))
+      throw new Error("This approval is no longer pending (the run may have been restarted or cancelled).");
   }
 
   /** What OrhoAI spent per agent CLI, from all run logs. */
@@ -440,6 +452,7 @@ export class RunManager {
       defaultGates: cfg.gates,
       memory: this.memoryFor(cfg),
       budget: { usd: cfg.budgetUsd, tokens: cfg.budgetTokens },
+      approvals: cfg.approvals === false ? undefined : { broker: this.approvals },
       agentTimeoutMs: 20 * 60_000,
       review: cfg.review ? this.lead(cfg, true) : undefined,
     });

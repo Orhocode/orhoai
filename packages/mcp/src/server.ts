@@ -21,6 +21,10 @@ export function describeRun(runId: string, s: RunState, extra: { repo: string; b
       );
     }
   }
+  if (s.approvals.length) {
+    lines.push("", "Waiting for the user's approval (resolve_approval):");
+    for (const a of s.approvals) lines.push(`- ${a.id}: ${a.action}`, ...a.detail.split("\n").map((l) => `  ${l}`));
+  }
   const lead = s.messages.filter((m) => m.role === "lead").at(-1);
   if (s.phase === "planning" && lead) lines.push("", "Lead:", lead.text);
   const decisions = s.decisions.slice(-6);
@@ -181,6 +185,25 @@ export function createServer(runs: RunManager): McpServer {
       const diff = runs.diff(runId, taskId);
       if (!diff) return text("(no committed changes yet)");
       return text(diff.length > 60_000 ? `${diff.slice(0, 60_000)}\n[diff truncated]` : diff);
+    },
+  );
+
+  server.registerTool(
+    "resolve_approval",
+    {
+      description:
+        "Approve or reject a risky change that waits for the user (new dependencies, deleted files, CI config, secret files). get_run lists pending approvals with their ids. Only answer on the user's behalf if they told you to. A rejection sends the task back to its worker, with the optional note.",
+      inputSchema: { runId: z.string(), approvalId: z.string(), approve: z.boolean(), note: z.string().optional() },
+    },
+    async ({ runId, approvalId, approve, note }) => {
+      const err = missing(runId);
+      if (err) return err;
+      try {
+        runs.resolveApproval(runId, approvalId, approve, note);
+      } catch (e) {
+        return fail((e as Error).message);
+      }
+      return text(approve ? "Approved. The task continues." : "Rejected. The task goes back to its worker.");
     },
   );
 

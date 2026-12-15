@@ -39,6 +39,11 @@
       "description": "Checks every task must pass, e.g. npm run lint."
     },
     "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 },
+    "approvals": {
+      "type": "boolean",
+      "default": true,
+      "description": "Ask before accepting risky changes: new dependencies, deleted files, CI/Docker config, secret files."
+    },
     "budgetUsd": {
       "type": "number",
       "exclusiveMinimum": 0,

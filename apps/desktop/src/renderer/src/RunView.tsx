@@ -85,6 +85,7 @@ export function RunView({ runId }: { runId: string }) {
         </div>
       </header>
 
+      {state.approvals.length > 0 && <Approvals runId={runId} state={state} onShow={setSelected} />}
       {integration && cfg && <Integration branch={integration} repo={cfg.repo} />}
       {integrationError && (
         <div className="integration bad">
@@ -430,4 +431,67 @@ function BudgetStat({
       {parts.join(" · ")}
     </span>
   );
+}
+
+/** Risky changes waiting for the user's yes. A rejection goes back to the worker with the note. */
+function Approvals({ runId, state, onShow }: { runId: string; state: RunState; onShow: (taskId: string) => void }) {
+  const { t } = useI18n();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string>();
+  const answer = async (id: string, approved: boolean) => {
+    const r = await window.orho.resolveApproval(runId, id, approved, notes[id]);
+    setError(r.error);
+  };
+  return (
+    <div className="approvals">
+      {state.approvals.map((a) => (
+        <div key={a.id} className="approval">
+          <div className="approval-head">
+            <strong>{t("approvals.title")}</strong>
+            <span>{actionText(a.action, t)}</span>
+            {a.taskId && (
+              <button className="chip ghost" onClick={() => onShow(a.taskId!)}>
+                {t("approvals.showTask")}
+              </button>
+            )}
+          </div>
+          <pre className="approval-detail">{a.detail}</pre>
+          <div className="approval-actions">
+            <input
+              type="text"
+              placeholder={t("approvals.notePlaceholder")}
+              value={notes[a.id] ?? ""}
+              onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })}
+            />
+            <button className="btn ghost" onClick={() => answer(a.id, false)}>
+              {t("approvals.reject")}
+            </button>
+            <button className="btn primary" onClick={() => answer(a.id, true)}>
+              <IconCheck /> {t("approvals.approve")}
+            </button>
+          </div>
+        </div>
+      ))}
+      {error && <p className="alert small">{error}</p>}
+    </div>
+  );
+}
+
+/** Approval actions come from core in English ("task: Adds or changes dependencies"); translate the known ones. */
+function actionText(action: string, t: ReturnType<typeof useI18n>["t"]): string {
+  const [task, what] = action.includes(": ")
+    ? [action.slice(0, action.indexOf(": ")), action.slice(action.indexOf(": ") + 2)]
+    : ["", action];
+  const deleted = /^Deletes (\d+) file/.exec(what);
+  const text =
+    what === "Adds or changes dependencies"
+      ? t("risk.dependencies")
+      : what === "Changes CI, Docker or git hooks"
+        ? t("risk.ci")
+        : what === "Touches files that usually hold secrets"
+          ? t("risk.secrets")
+          : deleted
+            ? t("risk.deleted", { n: deleted[1]! })
+            : what;
+  return task ? `${task}: ${text}` : text;
 }

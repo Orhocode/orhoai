@@ -23,7 +23,7 @@
 - [x] Lead review and reassign on failure
 - [x] Usage & limits screen, quota detection and automatic account switching (workers and lead)
 - [x] Budgets (spending and token caps per run)
-- [ ] Approval queue for risky actions
+- [x] Approval queue for risky changes (dependencies, deletions, CI, secrets)
 - [x] Project memory (private notes per project + shared `.orhoai/memory.md`)
 - [ ] Kanban board view
 - [ ] Interactive PTY panes, split view, command palette

@@ -19,3 +19,12 @@ export function revertWorktree(cwd: string): void {
   execFileSync("git", ["checkout", "--", "."], { cwd, stdio: "ignore" });
   execFileSync("git", ["clean", "-fd"], { cwd, stdio: "ignore" });
 }
+
+/** Tracked files the agent deleted. */
+export function deletedFiles(cwd: string): string[] {
+  const out = execFileSync("git", ["diff", "--name-only", "-z", "--diff-filter=D", "HEAD"], {
+    cwd,
+    encoding: "utf8",
+  });
+  return out.split("\0").filter(Boolean);
+}

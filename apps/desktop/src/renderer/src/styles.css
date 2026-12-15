@@ -1456,3 +1456,57 @@ input[type="number"] {
   color: var(--bad);
   border-color: rgba(248, 113, 113, 0.4);
 }
+
+/* Approval queue */
+.approvals {
+  margin: 10px 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.approval {
+  border: 1px solid rgba(240, 179, 94, 0.45);
+  background: rgba(240, 179, 94, 0.08);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.approval-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.approval-head strong {
+  color: var(--warn);
+}
+.approval-detail {
+  margin: 0;
+  font:
+    12px/1.5 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  color: var(--muted);
+  max-height: 120px;
+  overflow: auto;
+}
+.approval-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.approval-actions input {
+  flex: 1;
+}
+.badge-approval {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--warn);
+}
+.task.needs-human {
+  border-color: rgba(240, 179, 94, 0.6);
+}

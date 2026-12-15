@@ -105,7 +105,7 @@ export function buildWorkerPrompt(
     );
   }
   parts.push(
-    `## If you need the user\nIf you cannot go on without the user (a quota or credit ran out, a decision only they can make, a file only they have), stop and end your answer with one line:\n\n    ORHOAI-ASK: <your question>\n\nOrhoAI asks the user and runs you again with the answer; your work so far stays. Do not use it for anything you can decide yourself.`,
+    `## If you need the user\nIf you cannot go on without the user (a quota or credit ran out, a decision only they can make, a file only they have), stop and make the last line of your answer the word ORHOAI-ASK, a colon, a space and your question.\nOrhoAI asks the user and runs you again with the answer; your work so far stays. Do not use it for anything you can decide yourself.`,
   );
   if (answers.length)
     parts.push(
@@ -113,7 +113,7 @@ export function buildWorkerPrompt(
     );
   if (task.loop) {
     parts.push(
-      `## Report what you found\nThis is a checking task${task.round && task.round > 1 ? ` (round ${task.round}, after fixes)` : ""}. Write your findings where the brief says, then end your answer with one line giving the number of problems that must still be fixed (0 if none):\n\n    ORHOAI-ISSUES: <number>`,
+      `## Report what you found\nThis is a checking task${task.round && task.round > 1 ? ` (round ${task.round}, after fixes)` : ""}. Write your findings where the brief says, then make the last line of your answer the word ORHOAI-ISSUES, a colon, a space and the number of problems that must still be fixed (0 if none).`,
     );
   }
   if (shared.length) {
@@ -438,10 +438,15 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
   };
 }
 
-/** The last "ORHOAI-ASK: …" line a worker printed, if any. */
+/**
+ * The last "ORHOAI-ASK: …" line a worker printed, if any. Placeholders such as
+ * "<your question>" are never questions (some agents echo their instructions).
+ */
 export function askedQuestion(output: string): string | undefined {
-  const all = [...output.matchAll(/^\s*ORHOAI-ASK:\s*(.+?)\s*$/gim)];
-  return all.at(-1)?.[1];
+  const all = [...output.matchAll(/^\s*ORHOAI-ASK:\s*(.+?)\s*$/gim)]
+    .map((m) => m[1]!)
+    .filter((q) => !/^<[^>]*>\.?$/.test(q));
+  return all.at(-1);
 }
 
 /** The last "ORHOAI-ISSUES: n" a checking task printed; undefined if it printed none. */

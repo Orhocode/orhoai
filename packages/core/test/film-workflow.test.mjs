@@ -110,7 +110,8 @@ test("a worker stops to ask the user and goes on with the answer, keeping its at
     /The user answered your questions[\s\S]*Q: The free TTS quota ran out[\s\S]*A: I put lines 4-9 in audio\/vo\//,
   );
   assert.equal(projectRun("r1", store.read("r1")).tasks.voice.attempts, 1, "the question did not use up an attempt");
-  assert.match(calls[0].prompt, /ORHOAI-ASK: <your question>/);
+  assert.match(calls[0].prompt, /the word ORHOAI-ASK, a colon, a space and your question/);
+  assert.equal(askedQuestion(calls[0].prompt), undefined, "an echoed prompt is not a question");
   assert.equal(calls[0].permission, "full");
 });
 
@@ -152,7 +153,8 @@ test("a looping critic adds fix rounds until clean, and later tasks wait for the
   assert.equal(s.tasks["critique-fix1"].assignee, "maker");
   assert.equal(s.tasks["critique-r2"].round, 2);
   assert.match(calls[2].prompt, /found 2 problem\(s\)[\s\S]*ORHOAI-ISSUES: 2/);
-  assert.match(calls[3].prompt, /round 2, after fixes[\s\S]*ORHOAI-ISSUES: <number>/);
+  assert.match(calls[3].prompt, /round 2, after fixes[\s\S]*the word ORHOAI-ISSUES, a colon/);
+  assert.equal(reportedIssues(calls[3].prompt), undefined, "an echoed prompt is not a report");
   assert.ok(
     s.decisions.some((d) =>
       /critique found 2 problem\(s\): maker fixes them \(critique-fix1\), then critique-r2 checks again/.test(
@@ -183,6 +185,12 @@ test("the loop stops at maxRounds", async () => {
 test("markers, team settings", () => {
   assert.equal(askedQuestion("x\nORHOAI-ASK: first\nmore\n  orhoai-ask: second?  \n"), "second?");
   assert.equal(askedQuestion("nothing"), undefined);
+  // Codex echoes its instructions before working: an old-style example line must not count.
+  assert.equal(askedQuestion("user\n    ORHOAI-ASK: <your question>\n...\nTamamlandı."), undefined);
+  assert.equal(
+    askedQuestion("ORHOAI-ASK: <soru>.\nORHOAI-ASK: Kota bitti, bekleyeyim mi?"),
+    "Kota bitti, bekleyeyim mi?",
+  );
   assert.equal(reportedIssues("ORHOAI-ISSUES: 3\nORHOAI-ISSUES: 0"), 0);
   assert.equal(reportedIssues("no marker"), undefined);
   const opts = { adapters: ["claude-code"], leadCapable: ["claude-code"] };

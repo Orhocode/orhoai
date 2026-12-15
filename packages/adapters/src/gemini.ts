@@ -11,6 +11,9 @@ export const gemini: AgentAdapter = {
     const version = await cliVersion("gemini");
     return { installed: !!version, version };
   },
+  async models() {
+    return [];
+  },
   async authStatus(env) {
     const r = await capture("gemini", ["--version"], env);
     return { loggedIn: r.code === 0, detail: "Sign-in status is not reported by this CLI." };

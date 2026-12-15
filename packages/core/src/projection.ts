@@ -1,6 +1,8 @@
 import type { AgentId, Plan, Task, TaskId, TaskStatus } from "@orhoai/shared";
 import type { StoredEvent } from "./event-store.js";
 
+export type { StoredEvent };
+
 export interface PendingApproval {
   id: string;
   action: string;

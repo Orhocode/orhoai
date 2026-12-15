@@ -1,7 +1,29 @@
-import { contextBridge, ipcRenderer } from "electron";
-import type { OrhoApi } from "./api";
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type { OrhoApi, StoredEvent } from "./api";
 
 const api: OrhoApi = {
+  listModels: (agent) => ipcRenderer.invoke("models:list", agent),
+  listRuns: () => ipcRenderer.invoke("runs:list"),
+  runEvents: (runId) => ipcRenderer.invoke("runs:events", runId),
+  runConfig: (runId) => ipcRenderer.invoke("runs:config", runId),
+  isBusy: (runId) => ipcRenderer.invoke("runs:busy", runId),
+  createRun: (input) => ipcRenderer.invoke("runs:create", input),
+  sendMessage: (runId, text) => ipcRenderer.invoke("runs:send", runId, text),
+  approveRun: (runId) => ipcRenderer.invoke("runs:approve", runId),
+  cancelRun: (runId) => ipcRenderer.invoke("runs:cancel", runId),
+  pickRepo: () => ipcRenderer.invoke("repo:pick"),
+  openPath: (path) => ipcRenderer.invoke("shell:open", path),
+  copyText: (text) => ipcRenderer.invoke("clipboard:write", text),
+  onEvent: (listener) => {
+    const h = (_e: IpcRendererEvent, ev: StoredEvent) => listener(ev);
+    ipcRenderer.on("run:event", h);
+    return () => ipcRenderer.removeListener("run:event", h);
+  },
+  onBusy: (listener) => {
+    const h = (_e: IpcRendererEvent, runId: string, busy: boolean) => listener(runId, busy);
+    ipcRenderer.on("run:busy", h);
+    return () => ipcRenderer.removeListener("run:busy", h);
+  },
   listAgents: () => ipcRenderer.invoke("agents:list"),
   authStatus: (agent, accountId) => ipcRenderer.invoke("accounts:status", agent, accountId),
   addAccount: (agent, label, model) => ipcRenderer.invoke("accounts:add", agent, label, model),

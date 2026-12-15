@@ -1,4 +1,7 @@
-import type { AgentAdapter } from "./types.js";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { AgentAdapter, ModelOption } from "./types.js";
 import { capture, cliVersion, runCli } from "./cli.js";
 
 /** OpenAI Codex CLI in non-interactive mode: `codex exec`. Accounts isolated by CODEX_HOME. */
@@ -15,6 +18,24 @@ export const codex: AgentAdapter = {
   async detect() {
     const version = await cliVersion("codex");
     return { installed: !!version, version };
+  },
+  async models(env) {
+    // Codex caches the account's model catalog in CODEX_HOME/models_cache.json;
+    // entries with visibility "list" are the ones its own picker shows.
+    const home = env?.CODEX_HOME ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
+    const read = (dir: string): ModelOption[] => {
+      const f = join(dir, "models_cache.json");
+      if (!existsSync(f)) return [];
+      try {
+        const data = JSON.parse(readFileSync(f, "utf8")) as { models?: { slug: string; display_name?: string; visibility?: string }[] };
+        return (data.models ?? []).filter((m) => m.visibility === "list").map((m) => ({ id: m.slug, label: m.display_name ?? m.slug }));
+      } catch {
+        return [];
+      }
+    };
+    // A freshly added account has no cache until Codex runs once; fall back to the default home.
+    const own = read(home);
+    return own.length ? own : read(join(homedir(), ".codex"));
   },
   async authStatus(env) {
     const r = await capture("codex", ["login", "status"], env);

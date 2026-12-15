@@ -1,0 +1,299 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Task } from "@orhoai/shared";
+import type { RunState } from "@orhoai/core/projection";
+import { IconBranch, IconCheck, IconCopy, IconFolder, IconSend, IconStop } from "./icons";
+import { Markdown } from "./Markdown";
+import { agentColor, money } from "./format";
+import { useI18n } from "./i18n";
+import { useRun } from "./useRun";
+
+interface Config {
+  repo: string;
+  sandbox: boolean;
+  lead: string;
+  workers: { id: string; adapter: string }[];
+  review: boolean;
+}
+
+export function RunView({ runId }: { runId: string }) {
+  const { t } = useI18n();
+  const { state, busy, loaded } = useRun(runId);
+  const [cfg, setCfg] = useState<Config>();
+  const [selected, setSelected] = useState<string>();
+  useEffect(() => {
+    window.orho.runConfig(runId).then(setCfg);
+  }, [runId]);
+
+  const tasks = Object.values(state.tasks);
+  const colorOf = useMemo(() => {
+    const m: Record<string, string> = {};
+    cfg?.workers.forEach((w, i) => (m[w.id] = agentColor(i)));
+    return m;
+  }, [cfg]);
+
+  // Follow the action: select the first active task until the user picks one.
+  const [userPicked, setUserPicked] = useState(false);
+  const active = tasks.find((t) => ["running", "verifying", "reviewing"].includes(t.status));
+  const current = selected && state.tasks[selected] ? state.tasks[selected] : !userPicked && active ? active : tasks[0];
+
+  const done = tasks.filter((t) => t.status === "done").length;
+  const integration = [...state.decisions].reverse().find((d) => d.message.startsWith("All tasks merged into"))?.message.match(/into (\S+?)\./)?.[1];
+  const failed = state.phase === "finished" && tasks.some((t) => t.status !== "done");
+
+  if (!loaded) return <div className="page muted">{t("run.loading")}</div>;
+
+  return (
+    <div className="run">
+      <header className="run-head">
+        <div className="run-title">
+          <span className={`phase-pill ${state.phase} ${failed ? "failed" : ""}`}>
+            {busy && state.phase !== "finished" && <span className="pulse" />}
+            {failed ? t("phase.failed") : t(`phase.${state.phase}`)}
+          </span>
+          <h2 title={state.goal}>{state.goal}</h2>
+        </div>
+        <div className="run-stats">
+          {tasks.length > 0 && state.phase !== "planning" && (
+            <div className="progress" title={t("run.tasksDone", { done, total: tasks.length })}>
+              <div className="bar"><div style={{ width: `${(done / tasks.length) * 100}%` }} /></div>
+              <span>{done}/{tasks.length}</span>
+            </div>
+          )}
+          <span className="stat" title={t("run.cost")}>{money(state.totalCostUsd)}</span>
+          {cfg && (
+            <button className="chip ghost" onClick={() => window.orho.openPath(cfg.repo)} title={cfg.repo}>
+              <IconFolder /> {cfg.sandbox ? "sandbox" : cfg.repo.split(/[\\/]/).pop()}
+            </button>
+          )}
+          {(state.phase === "running" || state.phase === "approved") && busy && (
+            <button className="btn danger small" onClick={() => window.orho.cancelRun(runId)}>
+              <IconStop /> {t("run.stop")}
+            </button>
+          )}
+        </div>
+      </header>
+
+      {integration && cfg && <Integration branch={integration} repo={cfg.repo} />}
+
+      <div className={`run-body ${state.phase === "planning" ? "planning" : ""}`}>
+        <Chat runId={runId} state={state} busy={busy} />
+        <section className="board-wrap">
+          {tasks.length === 0 ? (
+            <div className="empty">
+              <div className="empty-orb" />
+              <p>{busy ? t("run.studying") : t("run.planHere")}</p>
+            </div>
+          ) : (
+            <Board
+              tasks={tasks}
+              colorOf={colorOf}
+              selected={current?.id}
+              onSelect={(id) => {
+                setSelected(id);
+                setUserPicked(true);
+              }}
+            />
+          )}
+          {state.phase === "planning" && state.plan && (
+            <div className="approve-bar">
+              <div>
+                <strong>{t("run.planSummary", { tasks: tasks.length, workers: cfg?.workers.length ?? 0 })}</strong>
+                {cfg?.review ? t("run.reviewsAll") : ""}
+                <div className="muted small">{t("run.approveHint")}</div>
+              </div>
+              <button className="btn primary" disabled={busy} onClick={() => window.orho.approveRun(runId)}>
+                <IconCheck /> {t("run.approve")}
+              </button>
+            </div>
+          )}
+        </section>
+        {state.phase !== "planning" && current && <Inspector task={current} state={state} color={colorOf[current.assignee ?? ""]} />}
+      </div>
+    </div>
+  );
+}
+
+function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: boolean }) {
+  const { t } = useI18n();
+  const [text, setText] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  const planning = state.phase === "planning";
+  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [state.messages.length, busy]);
+  const send = () => {
+    if (!text.trim() || busy) return;
+    window.orho.sendMessage(runId, text.trim());
+    setText("");
+  };
+  const decisions = planning ? [] : state.decisions;
+  return (
+    <section className="chat">
+      <div className="chat-scroll">
+        {state.messages.map((m, i) => (
+          <div key={i} className={`msg ${m.role}`}>
+            {m.role === "lead" && <div className="msg-who">{t("chat.lead")}</div>}
+            {m.role === "lead" ? <Markdown text={m.text} /> : <div className="md"><p>{m.text}</p></div>}
+          </div>
+        ))}
+        {busy && planning && (
+          <div className="msg lead thinking">
+            <div className="msg-who">{t("chat.lead")}</div>
+            <span className="dots"><i /><i /><i /></span>
+          </div>
+        )}
+        {decisions.length > 0 && (
+          <div className="timeline">
+            <div className="side-label">{t("chat.decisions")}</div>
+            {decisions.map((d, i) => (
+              <div key={i} className={`tl-item ${/changes requested/.test(d.message) ? "warn" : /approved|merged/.test(d.message) ? "ok" : ""}`}>
+                <span className="tl-time">{new Date(d.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                <Markdown text={d.message} />
+              </div>
+            ))}
+          </div>
+        )}
+        <div ref={end} />
+      </div>
+      {planning ? (
+        <div className="chat-input">
+          <textarea
+            placeholder={state.plan ? t("chat.askChanges") : t("chat.answer")}
+            value={text}
+            disabled={busy}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <button className="icon-btn send" disabled={busy || !text.trim()} onClick={send} title={t("chat.send")}>
+            <IconSend />
+          </button>
+        </div>
+      ) : (
+        <div className="chat-closed muted small">{t("chat.closed")}</div>
+      )}
+    </section>
+  );
+}
+
+function Board({ tasks, colorOf, selected, onSelect }: { tasks: Task[]; colorOf: Record<string, string>; selected?: string; onSelect: (id: string) => void }) {
+  const { t: tr } = useI18n();
+  // Columns by dependency depth: a task sits one column right of its deepest dependency.
+  const columns = useMemo(() => {
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const depth = new Map<string, number>();
+    const d = (t: Task): number => {
+      if (depth.has(t.id)) return depth.get(t.id)!;
+      const v = t.dependsOn.length ? 1 + Math.max(...t.dependsOn.map((x) => (byId.get(x) ? d(byId.get(x)!) : 0))) : 0;
+      depth.set(t.id, v);
+      return v;
+    };
+    const cols: Task[][] = [];
+    for (const t of tasks) (cols[d(t)] ??= []).push(t);
+    return cols;
+  }, [tasks]);
+
+  return (
+    <div className="board">
+      {columns.map((col, i) => (
+        <div className="column" key={i}>
+          <div className="col-head">{i === 0 ? tr("run.start") : tr("run.step", { n: i + 1 })}</div>
+          {col.map((t) => (
+            <button key={t.id} className={`task ${t.status} ${selected === t.id ? "selected" : ""}`} onClick={() => onSelect(t.id)}>
+              <div className="task-top">
+                <span className={`status ${t.status}`}>
+                  {["running", "verifying", "reviewing"].includes(t.status) && <span className="spinner" />}
+                  {tr(`status.${t.status}`)}
+                </span>
+                {t.attempts > 1 && <span className="attempts" title={tr("run.attempts")}>×{t.attempts}</span>}
+              </div>
+              <div className="task-title">{t.title}</div>
+              <div className="task-foot">
+                <span className="assignee" style={{ ["--c" as string]: colorOf[t.assignee ?? ""] ?? "#888" }}>{t.assignee}</span>
+                {t.dependsOn.length > 0 && <span className="deps">{tr("run.after", { deps: t.dependsOn.join(", ") })}</span>}
+              </div>
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Inspector({ task, state, color }: { task: Task; state: RunState; color?: string }) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState<"output" | "brief">("output");
+  const out = state.output[task.id] ?? "";
+  const box = useRef<HTMLPreElement>(null);
+  const stick = useRef(true);
+  useEffect(() => {
+    if (box.current && stick.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [out, task.id]);
+  return (
+    <aside className="inspector">
+      <div className="insp-head">
+        <span className="swatch" style={{ background: color }} />
+        <div className="insp-title">
+          <strong>{task.title}</strong>
+          <span className="muted small">{task.id} · {task.assignee} · {t("insp.attempt", { n: Math.max(task.attempts, 1), max: task.maxAttempts })}</span>
+        </div>
+        <span className={`status ${task.status}`}>{t(`status.${task.status}`)}</span>
+      </div>
+      <div className="tabs">
+        <button className={tab === "output" ? "on" : ""} onClick={() => setTab("output")}>{t("insp.output")}</button>
+        <button className={tab === "brief" ? "on" : ""} onClick={() => setTab("brief")}>{t("insp.brief")}</button>
+      </div>
+      {tab === "output" ? (
+        <pre
+          ref={box}
+          className="term"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          }}
+        >
+          {out || <span className="muted">{task.status === "queued" ? t("insp.waiting") : t("insp.noOutput")}</span>}
+        </pre>
+      ) : (
+        <div className="brief">
+          <Markdown text={task.brief} />
+          {task.scope.length > 0 && (
+            <>
+              <h4>{t("insp.scope")}</h4>
+              <div className="pills">{task.scope.map((s) => <code key={s}>{s}</code>)}</div>
+            </>
+          )}
+          {task.acceptance.length > 0 && (
+            <>
+              <h4>{t("insp.acceptance")}</h4>
+              {task.acceptance.map((a) => <pre key={a} className="md-code">{a}</pre>)}
+            </>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function Integration({ branch, repo }: { branch: string; repo: string }) {
+  const { t } = useI18n();
+  const cmd = `git -C "${repo}" diff --stat HEAD ${branch}`;
+  return (
+    <div className="integration">
+      <IconBranch />
+      <div>
+        <strong>{t("int.merged")} <code>{branch}</code></strong>
+        <div className="muted small">{t("int.note")}</div>
+      </div>
+      <span className="grow" />
+      <button className="btn ghost small" onClick={() => window.orho.copyText(cmd)} title={cmd}>
+        <IconCopy /> {t("int.copy")}
+      </button>
+      <button className="btn ghost small" onClick={() => window.orho.openPath(repo)}>
+        <IconFolder /> {t("int.open")}
+      </button>
+    </div>
+  );
+}

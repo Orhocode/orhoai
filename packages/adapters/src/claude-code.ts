@@ -34,6 +34,15 @@ export const claudeCode: AgentAdapter = {
     const version = await cliVersion("claude");
     return { installed: !!version, version };
   },
+  async models() {
+    // Claude Code has no model list command; its aliases always map to the latest
+    // model of each family the account can use.
+    return [
+      { id: "opus", label: "Opus (latest)" },
+      { id: "sonnet", label: "Sonnet (latest)" },
+      { id: "haiku", label: "Haiku (latest)" },
+    ];
+  },
   async authStatus(env) {
     const r = await capture("claude", ["auth", "status"], env);
     try {

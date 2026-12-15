@@ -1,11 +1,18 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
 import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
-import { AccountStore, DEFAULT_ACCOUNT } from "@orhoai/core";
+import { DEFAULT_ACCOUNT } from "@orhoai/core";
 import type { AccountView, AgentView } from "../preload/api";
+import { RunManager } from "./runs";
 import { openTerminal } from "./terminal";
 
-const accounts = new AccountStore();
+let win: BrowserWindow | undefined;
+const send = (channel: string, ...args: unknown[]) => {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
+};
+const runs = new RunManager((runId, busy) => send("run:busy", runId, busy));
+const accounts = runs.accounts;
+runs.store.subscribe((e) => send("run:event", e));
 
 function adapter(key: string): AgentAdapter {
   const a = builtinAdapters.find((x) => x.key === key);
@@ -18,16 +25,15 @@ function accountViews(a: AgentAdapter): AccountView[] {
   return [def, ...accounts.list(a.key).map((p) => ({ id: p.id, label: p.label, model: p.model, isDefault: false }))];
 }
 
-let win: BrowserWindow | undefined;
-
 function createWindow() {
   win = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 960,
-    minHeight: 600,
+    width: 1480,
+    height: 940,
+    minWidth: 1100,
+    minHeight: 680,
     title: "OrhoAI",
-    backgroundColor: "#0e0f13",
+    backgroundColor: "#0b0c10",
+    autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -98,6 +104,33 @@ ipcMain.handle("accounts:switchSignIn", (_e, agent: string) => {
   const a = adapter(agent);
   openTerminal(`OrhoAI switch account: ${a.displayName}`, [a.accounts.logoutCommand, a.accounts.loginCommand], {});
 });
+
+// Models the active account of an agent can use; cached per agent+account for the session.
+const modelCache = new Map<string, Promise<{ id: string; label: string }[]>>();
+ipcMain.handle("models:list", (_e, agent: string) => {
+  const a = adapter(agent);
+  const key = `${agent}:${accounts.activeId(agent)}`;
+  if (!modelCache.has(key)) modelCache.set(key, a.models(accounts.env(a)).catch(() => []));
+  return modelCache.get(key);
+});
+
+ipcMain.handle("runs:list", () => runs.list());
+ipcMain.handle("runs:events", (_e, runId: string) => runs.events(runId));
+ipcMain.handle("runs:config", (_e, runId: string) => runs.config(runId));
+ipcMain.handle("runs:busy", (_e, runId: string) => runs.isBusy(runId));
+ipcMain.handle("runs:create", (_e, input) => runs.create(input));
+ipcMain.handle("runs:send", (_e, runId: string, text: string) => runs.send(runId, text));
+ipcMain.handle("runs:approve", (_e, runId: string) => runs.approve(runId));
+ipcMain.handle("runs:cancel", (_e, runId: string) => runs.cancel(runId));
+ipcMain.handle("repo:pick", async () => {
+  const r = await dialog.showOpenDialog(win!, { title: "Choose a git repository", properties: ["openDirectory"] });
+  const path = r.filePaths[0];
+  if (r.canceled || !path) return {};
+  const error = runs.validateRepo(path);
+  return error ? { error } : { path };
+});
+ipcMain.handle("shell:open", (_e, path: string) => shell.openPath(path));
+ipcMain.handle("clipboard:write", (_e, text: string) => clipboard.writeText(text));
 
 app.whenReady().then(() => {
   createWindow();

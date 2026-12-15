@@ -29,6 +29,12 @@ export interface AgentRunResult {
   costUsd?: number;
 }
 
+export interface ModelOption {
+  /** Value passed to the CLI's --model flag. */
+  id: string;
+  label: string;
+}
+
 export interface AuthStatus {
   loggedIn: boolean;
   /** Who is signed in, when the CLI reports it (e-mail, plan, method). */
@@ -78,6 +84,8 @@ export interface AgentAdapter {
   readonly accounts: AccountSupport;
   /** Is the CLI installed? */
   detect(): Promise<{ installed: boolean; version?: string; detail?: string }>;
+  /** Models the signed-in account can use (env selects the account). */
+  models(env?: Record<string, string>): Promise<ModelOption[]>;
   /** Is an account signed in for this environment? */
   authStatus(env?: Record<string, string>): Promise<AuthStatus>;
   /** Run one headless turn. Output chunks are streamed through onOutput. */

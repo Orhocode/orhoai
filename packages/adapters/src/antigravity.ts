@@ -18,6 +18,15 @@ export const antigravity: AgentAdapter = {
     const version = await cliVersion("agy");
     return { installed: !!version, version };
   },
+  async models(env) {
+    // `agy models` prints "<id>\t<label>" for every model the signed-in account can use.
+    const r = await capture("agy", ["models"], env, 60_000);
+    return r.out
+      .split("\n")
+      .map((l) => l.split("\t"))
+      .filter((p) => p.length >= 2 && /^[\w.-]+$/.test(p[0]!.trim()))
+      .map(([id, label]) => ({ id: id!.trim(), label: label!.trim() }));
+  },
   async authStatus(env) {
     // `agy usage` prints quota rows only when signed in.
     const r = await capture("agy", ["usage"], env);

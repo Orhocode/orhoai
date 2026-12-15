@@ -105,6 +105,22 @@ export interface OrhoApi {
   isInterrupted(runId: string): Promise<boolean>;
   /** Continue an interrupted run where it stopped. */
   resumeRun(runId: string): Promise<{ error?: string }>;
+  /** Replace the proposed plan with the user's edit; returns validation problems (nothing saved then). */
+  editPlan(
+    runId: string,
+    draft: {
+      goal: string;
+      tasks: {
+        id: string;
+        title: string;
+        brief: string;
+        scope: string[];
+        acceptance: string[];
+        dependsOn: string[];
+        assignee: string;
+      }[];
+    },
+  ): Promise<{ errors: string[] }>;
   /** A task's committed changes as a unified diff ("" if none). */
   taskDiff(runId: string, taskId: string): Promise<string>;
   /** Send a finished task back to its worker with review comments. */

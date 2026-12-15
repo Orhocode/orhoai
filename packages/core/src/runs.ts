@@ -8,6 +8,7 @@ import { AccountStore } from "./accounts.js";
 import { ApprovalBroker } from "./approvals.js";
 import { FileEventStore, type StoredEvent } from "./event-store.js";
 import { PlanningSession } from "./lead.js";
+import { normalizePlan, type DraftPlan } from "./plan.js";
 import { INTEGRATION, Orchestrator, isRevisable } from "./orchestrator.js";
 import { applyStatus, mergeIntegration, openPullRequest, prBody, type ApplyStatus } from "./apply.js";
 import { projectRun } from "./projection.js";
@@ -406,6 +407,33 @@ export class RunManager {
     void this.withBusy(runId, () => this.session(cfg).send(text));
   }
 
+  /**
+   * The user edits the proposed plan by hand. Checked with the same rules as the lead's
+   * plans; the edit goes into the conversation so the lead knows about it on its next turn.
+   * Returns the problems if the plan is not valid (nothing is saved then).
+   */
+  editPlan(runId: string, draft: DraftPlan): { errors: string[] } {
+    if (this.busy.has(runId)) return { errors: ["The lead is still answering; wait for it."] };
+    const s = projectRun(runId, this.store.read(runId));
+    if (s.phase !== "planning") return { errors: ["The plan is already approved."] };
+    const cfg = this.config(runId);
+    const { plan, errors } = normalizePlan(
+      { goal: draft.goal || s.plan?.goal || s.goal || "", tasks: draft.tasks },
+      { runId, workers: this.profiles(cfg), maxAttempts: cfg.maxAttempts },
+    );
+    if (!plan) return { errors };
+    const at = new Date().toISOString();
+    this.store.append(runId, {
+      type: "chat.message",
+      runId,
+      role: "user",
+      text: `(I edited the plan by hand: ${describePlanEdit(s.plan?.tasks ?? [], plan.tasks)}. Keep my edits unless I ask otherwise.)`,
+      at,
+    });
+    this.store.append(runId, { type: "plan.proposed", runId, plan, at });
+    return { errors: [] };
+  }
+
   /** Approve the plan and run it in the background; progress arrives as events. */
   approve(runId: string): void {
     const orch = this.orchestrator(runId);
@@ -593,4 +621,26 @@ export class RunManager {
       this.onBusy?.(runId, false);
     }
   }
+}
+
+/** "added x; removed y; changed z" for the lead. */
+export function describePlanEdit(before: { id: string }[], after: { id: string }[]): string {
+  const b = new Map(before.map((t) => [t.id, JSON.stringify(t)]));
+  const a = new Map(after.map((t) => [t.id, t]));
+  const added = after.filter((t) => !b.has(t.id)).map((t) => t.id);
+  const removed = before.filter((t) => !a.has(t.id)).map((t) => t.id);
+  const keys = ["title", "brief", "scope", "acceptance", "dependsOn", "assignee"] as const;
+  const changed = after
+    .filter((t) => {
+      if (!b.has(t.id)) return false;
+      const old = JSON.parse(b.get(t.id)!) as Record<string, unknown>;
+      return keys.some((k) => JSON.stringify(old[k]) !== JSON.stringify((t as unknown as Record<string, unknown>)[k]));
+    })
+    .map((t) => t.id);
+  const parts = [
+    added.length ? `added ${added.join(", ")}` : "",
+    removed.length ? `removed ${removed.join(", ")}` : "",
+    changed.length ? `changed ${changed.join(", ")}` : "",
+  ].filter(Boolean);
+  return parts.join("; ") || "no changes";
 }

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } from "electron";
 import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
-import { DEFAULT_ACCOUNT, RunManager, writeProjectConfig, type TeamConfig } from "@orhoai/core";
+import { DEFAULT_ACCOUNT, RunManager, writeProjectConfig, type DraftPlan, type TeamConfig } from "@orhoai/core";
 import type { ReviewComment } from "@orhoai/shared";
 import type { AccountView, AgentView } from "../preload/api";
 import { captureDocs } from "./capture";
@@ -209,6 +209,7 @@ ipcMain.handle("runs:apply", async (_e, runId: string, kind: "merge" | "pr") => 
   }
 });
 ipcMain.handle("runs:send", (_e, runId: string, text: string) => runs.send(runId, text));
+ipcMain.handle("runs:editPlan", (_e, runId: string, draft: DraftPlan) => runs.editPlan(runId, draft));
 ipcMain.handle("runs:interrupted", (_e, runId: string) => runs.isInterrupted(runId));
 ipcMain.handle("runs:resume", (_e, runId: string) => {
   try {

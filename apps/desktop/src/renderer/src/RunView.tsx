@@ -3,6 +3,7 @@ import type { Task } from "@orhoai/shared";
 import type { RunState } from "@orhoai/core/projection";
 import { IconBranch, IconCheck, IconCopy, IconFolder, IconSend, IconStop } from "./icons";
 import { DiffReview } from "./DiffReview";
+import { PlanEditor } from "./PlanEditor";
 import { TerminalPane } from "./TerminalPane";
 import { Markdown } from "./Markdown";
 import { agentColor, money } from "./format";
@@ -24,6 +25,7 @@ export function RunView({ runId }: { runId: string }) {
   const { state, busy, loaded } = useRun(runId);
   const [cfg, setCfg] = useState<Config>();
   const [selected, setSelected] = useState<string>();
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     window.orho.runConfig(runId).then(setCfg);
   }, [runId]);
@@ -108,7 +110,14 @@ export function RunView({ runId }: { runId: string }) {
       <div className={`run-body ${state.phase === "planning" ? "planning" : ""}`}>
         <Chat runId={runId} state={state} busy={busy} />
         <section className="board-wrap">
-          {tasks.length === 0 ? (
+          {editing && state.phase === "planning" && state.plan ? (
+            <PlanEditor
+              runId={runId}
+              state={state}
+              workers={cfg?.workers.map((w) => w.id) ?? []}
+              onClose={() => setEditing(false)}
+            />
+          ) : tasks.length === 0 ? (
             <div className="empty">
               <div className="empty-orb" />
               <p>{busy ? t("run.studying") : t("run.planHere")}</p>
@@ -124,13 +133,16 @@ export function RunView({ runId }: { runId: string }) {
               }}
             />
           )}
-          {state.phase === "planning" && state.plan && (
+          {state.phase === "planning" && state.plan && !editing && (
             <div className="approve-bar">
               <div>
                 <strong>{t("run.planSummary", { tasks: tasks.length, workers: cfg?.workers.length ?? 0 })}</strong>
                 {cfg?.review ? t("run.reviewsAll") : ""}
                 <div className="muted small">{t("run.approveHint")}</div>
               </div>
+              <button className="btn ghost" disabled={busy} onClick={() => setEditing(true)}>
+                {t("pe.edit")}
+              </button>
               <button className="btn primary" disabled={busy} onClick={() => window.orho.approveRun(runId)}>
                 <IconCheck /> {t("run.approve")}
               </button>

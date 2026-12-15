@@ -38,6 +38,7 @@ const api: OrhoApi = {
   applyResult: (runId, kind) => ipcRenderer.invoke("runs:apply", runId, kind),
   isInterrupted: (runId) => ipcRenderer.invoke("runs:interrupted", runId),
   resumeRun: (runId) => ipcRenderer.invoke("runs:resume", runId),
+  editPlan: (runId, draft) => ipcRenderer.invoke("runs:editPlan", runId, draft),
   taskDiff: (runId, taskId) => ipcRenderer.invoke("runs:diff", runId, taskId),
   reviseTask: (runId, taskId, comments) => ipcRenderer.invoke("runs:revise", runId, taskId, comments),
   cancelRun: (runId) => ipcRenderer.invoke("runs:cancel", runId),

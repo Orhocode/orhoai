@@ -1615,3 +1615,68 @@ input[type="number"] {
 .integration.warn strong {
   color: var(--warn);
 }
+
+/* Plan editor */
+.plan-editor {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pe-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pe-task {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pe-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.pe-row .grow-field {
+  flex: 1;
+  min-width: 200px;
+}
+.pe-task textarea {
+  width: 100%;
+  resize: vertical;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+}
+.pe-task .field input[type="text"] {
+  width: 100%;
+}
+.pe-remove {
+  margin-left: auto;
+}
+.pe-deps {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pe-deps .chip {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+}
+.pe-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

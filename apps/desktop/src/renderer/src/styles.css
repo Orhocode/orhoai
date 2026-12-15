@@ -331,7 +331,8 @@ code {
 }
 select,
 input:not([type]),
-input[type="text"] {
+input[type="text"],
+input[type="number"] {
   background: var(--bg-2);
   border: 1px solid var(--line-2);
   border-radius: 8px;
@@ -1442,4 +1443,16 @@ h1 {
   align-items: center;
   gap: 10px;
   margin-top: 8px;
+}
+
+input[type="number"] {
+  width: 130px;
+}
+.stat.budget.warn {
+  color: var(--warn);
+  border-color: rgba(240, 179, 94, 0.4);
+}
+.stat.budget.bad {
+  color: var(--bad);
+  border-color: rgba(248, 113, 113, 0.4);
 }

@@ -34,7 +34,17 @@
       "default": [],
       "description": "Checks every task must pass, e.g. npm run lint."
     },
-    "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 }
+    "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 },
+    "budgetUsd": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Stop starting new work once a run has cost this much (USD, as the agent CLIs report it)."
+    },
+    "budgetTokens": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Stop starting new work once a run has used this many tokens (input + output)."
+    }
   },
   "additionalProperties": false
 }

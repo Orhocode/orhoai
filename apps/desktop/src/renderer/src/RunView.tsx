@@ -13,6 +13,8 @@ interface Config {
   sandbox: boolean;
   lead: string;
   workers: { id: string; adapter: string }[];
+  budgetUsd?: number;
+  budgetTokens?: number;
   review: boolean;
 }
 
@@ -69,9 +71,7 @@ export function RunView({ runId }: { runId: string }) {
               </span>
             </div>
           )}
-          <span className="stat" title={t("run.cost")}>
-            {money(state.totalCostUsd)}
-          </span>
+          <BudgetStat state={state} budgetUsd={cfg?.budgetUsd} budgetTokens={cfg?.budgetTokens} />
           {cfg && (
             <button className="chip ghost" onClick={() => window.orho.openPath(cfg.repo)} title={cfg.repo}>
               <IconFolder /> {cfg.sandbox ? "sandbox" : cfg.repo.split(/[\\/]/).pop()}
@@ -397,5 +397,33 @@ function Integration({ branch, repo }: { branch: string; repo: string }) {
         <IconFolder /> {t("int.open")}
       </button>
     </div>
+  );
+}
+
+/** Cost so far, and how much of the run's budget it is when one is set. */
+function BudgetStat({
+  state,
+  budgetUsd,
+  budgetTokens,
+}: {
+  state: RunState;
+  budgetUsd?: number;
+  budgetTokens?: number;
+}) {
+  const { t } = useI18n();
+  const tokens = Object.values(state.usage).reduce((n, u) => n + u.inputTokens + u.outputTokens, 0);
+  const used = Math.max(budgetUsd ? state.totalCostUsd / budgetUsd : 0, budgetTokens ? tokens / budgetTokens : 0);
+  const level = used >= 1 ? "bad" : used >= 0.8 ? "warn" : "";
+  const parts = [
+    budgetUsd ? `${money(state.totalCostUsd)} / ${money(budgetUsd)}` : money(state.totalCostUsd),
+    budgetTokens ? `${Math.round(tokens / 1000)}k / ${Math.round(budgetTokens / 1000)}k tok` : "",
+  ].filter(Boolean);
+  return (
+    <span
+      className={`stat budget ${level}`}
+      title={budgetUsd || budgetTokens ? t("run.budget", { pct: Math.round(used * 100) }) : t("run.cost")}
+    >
+      {parts.join(" · ")}
+    </span>
   );
 }

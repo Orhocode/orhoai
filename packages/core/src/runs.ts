@@ -10,6 +10,7 @@ import { PlanningSession } from "./lead.js";
 import { Orchestrator } from "./orchestrator.js";
 import { projectRun } from "./projection.js";
 import { DEFAULT_TEAM, normalizeTeam, readProjectConfig, type TeamConfig } from "./team.js";
+import { budgetUsed, runSpend } from "./budget.js";
 import { withAccountFailover } from "./failover.js";
 import { buildLearnPrompt, learnSchema, ProjectMemory, type LearnedNotes } from "./memory.js";
 import { emptyAdapterUsage, summarizeUsage, type AdapterUsage } from "./usage.js";
@@ -376,7 +377,10 @@ export class RunManager {
   async learn(runId: string): Promise<string[]> {
     const cfg = this.config(runId);
     if (cfg.sandbox || process.env.ORHOAI_MEMORY === "off") return [];
-    const s = projectRun(runId, this.store.read(runId));
+    const events = this.store.read(runId);
+    // Learning costs a lead call; never past the budget.
+    if (budgetUsed(runSpend(events), { usd: cfg.budgetUsd, tokens: cfg.budgetTokens }) >= 1) return [];
+    const s = projectRun(runId, events);
     const lead = this.lead(cfg);
     if (!lead.adapter.ask) return [];
     const note = (message: string) =>
@@ -433,6 +437,7 @@ export class RunManager {
       limits: { concurrency: cfg.concurrency },
       defaultGates: cfg.gates,
       memory: this.memoryFor(cfg),
+      budget: { usd: cfg.budgetUsd, tokens: cfg.budgetTokens },
       agentTimeoutMs: 20 * 60_000,
       review: cfg.review ? this.lead(cfg) : undefined,
     });

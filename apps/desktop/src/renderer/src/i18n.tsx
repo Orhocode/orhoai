@@ -156,6 +156,12 @@ const en = {
   "team.gates": "Checks for every task",
   "team.gatesHint": "Run after each task's own checks, e.g. lint or build. Separate commands with commas.",
   "team.maxAttempts": "Attempts per task",
+  "team.budgetUsd": "Budget ($)",
+  "team.budgetTokens": "Token limit",
+  "team.noLimit": "No limit",
+  "team.budgetHint":
+    "When the run reaches its budget, no new task starts; running ones finish. Cost is what the agent CLIs report (an estimate on a subscription); use the token limit for CLIs that report no cost.",
+  "run.budget": "{pct}% of the budget used",
 };
 
 export type Key = keyof typeof en;
@@ -317,6 +323,12 @@ const tr: Record<Key, string> = {
   "team.gates": "Her görev için kontroller",
   "team.gatesHint": "Her görevin kendi kontrollerinden sonra çalışır, ör. lint ya da build. Komutları virgülle ayır.",
   "team.maxAttempts": "Görev başına deneme",
+  "team.budgetUsd": "Bütçe ($)",
+  "team.budgetTokens": "Token sınırı",
+  "team.noLimit": "Sınırsız",
+  "team.budgetHint":
+    "Çalışma bütçesine ulaşınca yeni görev başlamaz, çalışanlar biter. Maliyet ajan CLI'larının bildirdiği tutardır (abonelikte tahmin); maliyet bildirmeyen CLI'lar için token sınırını kullan.",
+  "run.budget": "Bütçenin %{pct}'i kullanıldı",
 };
 
 export type Lang = "en" | "tr";

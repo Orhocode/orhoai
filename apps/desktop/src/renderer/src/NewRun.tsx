@@ -264,6 +264,28 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
                 />
               </label>
               <label className="field">
+                <span>{t("team.budgetUsd")}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.5}
+                  placeholder={t("team.noLimit")}
+                  value={team.budgetUsd ?? ""}
+                  onChange={(e) => patch({ budgetUsd: Number(e.target.value) || undefined })}
+                />
+              </label>
+              <label className="field">
+                <span>{t("team.budgetTokens")}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={10000}
+                  placeholder={t("team.noLimit")}
+                  value={team.budgetTokens ?? ""}
+                  onChange={(e) => patch({ budgetTokens: Math.round(Number(e.target.value)) || undefined })}
+                />
+              </label>
+              <label className="field">
                 <span>{t("team.maxAttempts")}</span>
                 <select value={team.maxAttempts} onChange={(e) => patch({ maxAttempts: Number(e.target.value) })}>
                   {[1, 2, 3, 4, 5].map((n) => (
@@ -275,6 +297,7 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
               </label>
             </div>
             <p className="muted small">{t("team.gatesHint")}</p>
+            <p className="muted small">{t("team.budgetHint")}</p>
           </details>
           {repo && <MemoryEditor repo={repo} />}
         </div>

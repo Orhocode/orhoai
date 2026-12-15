@@ -6,6 +6,7 @@ import type { EventStore } from "./event-store.js";
 import { createTaskExecutor } from "./executor.js";
 import { describeGateFailure, runGate } from "./gates.js";
 import { projectRun } from "./projection.js";
+import { budgetUsed, describeSpend, runSpend, type Budget } from "./budget.js";
 import { withAccountFailover } from "./failover.js";
 import {
   buildReassignPrompt,
@@ -16,7 +17,7 @@ import {
 } from "./reassign.js";
 import type { Reviewer } from "./review.js";
 import { revertWorktree } from "./worktree-guard.js";
-import { Scheduler, type Limits, type Reassignment, type SchedulerResult } from "./scheduler.js";
+import { Scheduler, type ExecuteTask, type Limits, type Reassignment, type SchedulerResult } from "./scheduler.js";
 import { WorktreeManager } from "./worktrees.js";
 
 /** Worktree id of the branch where all task branches are merged at the end. */
@@ -35,6 +36,8 @@ export interface OrchestratorOptions {
   defaultGates?: string[];
   /** What OrhoAI remembers about this project; shown to every worker. */
   memory?: string;
+  /** Stop starting new work once the run has used this much. */
+  budget?: Budget;
   /** Hand a task that failed all its attempts to another worker. Default true. */
   reassign?: boolean;
   agentTimeoutMs?: number;
@@ -62,6 +65,40 @@ export class Orchestrator {
   private scheduler?: Scheduler;
   /** Tasks handed to another worker: their worktree already exists, keep it. */
   private reassigned = new Set<string>();
+  private warned = false;
+
+  /**
+   * Check the run's spend. At 80% the lead says so once; at 100% no new attempt starts
+   * (running ones finish). Returns the reason when the budget is used up.
+   */
+  private overBudget(): string | undefined {
+    const b = this.o.budget;
+    if (!b?.usd && !b?.tokens) return undefined;
+    const spend = runSpend(this.o.store.read(this.o.runId));
+    const used = budgetUsed(spend, b);
+    if (used >= 1) {
+      const reason = `Budget reached (${describeSpend(spend, b)}). No new work is started.`;
+      if (!this.scheduler?.isDraining()) this.decide(reason);
+      this.scheduler?.drain(reason);
+      return reason;
+    }
+    if (used >= 0.8 && !this.warned) {
+      this.warned = true;
+      this.decide(`80% of the budget is used (${describeSpend(spend, b)}).`);
+    }
+    return undefined;
+  }
+
+  /** Wrap the executor with budget checks before and after every attempt. */
+  private budgeted(inner: ExecuteTask): ExecuteTask {
+    return async (task, ctx) => {
+      const before = this.overBudget();
+      if (before) return { ok: false, skipped: true, reason: before };
+      const result = await inner(task, ctx);
+      this.overBudget();
+      return result;
+    };
+  }
 
   constructor(private o: OrchestratorOptions) {}
 
@@ -95,7 +132,7 @@ export class Orchestrator {
       `Starting ${tasks.length} task(s) from ${base.slice(0, 8)} with up to ${this.o.limits.concurrency} in parallel.`,
     );
 
-    const inner = this.executor();
+    const inner = this.budgeted(this.executor());
     this.scheduler = new Scheduler({
       runId: this.o.runId,
       store: this.o.store,
@@ -113,7 +150,7 @@ export class Orchestrator {
     });
     const result = await this.scheduler.run();
     if (result.status !== "done") {
-      this.decide(`Run ${result.status}. Task branches are kept for inspection.`);
+      if (!result.stopped) this.decide(`Run ${result.status}. Task branches are kept for inspection.`);
       return result;
     }
     return { ...result, ...(await this.integrate(result.tasks, base)) };
@@ -149,7 +186,7 @@ export class Orchestrator {
       tasks: [{ ...revised, status: "queued", attempts: 0, dependsOn: [] }],
       limits: this.o.limits,
       now: this.o.now,
-      execute: this.executor(),
+      execute: this.budgeted(this.executor()),
     });
     const result = await this.scheduler.run();
     if (result.status !== "done") {
@@ -168,7 +205,7 @@ export class Orchestrator {
    * the task's starting point so the new worker starts clean.
    */
   private async reassign(task: Task, failure: string, tried: string[]): Promise<Reassignment | undefined> {
-    if (this.o.reassign === false) return undefined;
+    if (this.o.reassign === false || this.overBudget()) return undefined;
     const candidates = reassignCandidates(this.o.workers, tried);
     if (!candidates.length) return undefined;
     let pick: Reassignment | undefined;

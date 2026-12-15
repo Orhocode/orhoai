@@ -22,7 +22,7 @@
 - [x] Diff review with inline comments back to agents
 - [x] Lead review and reassign on failure
 - [x] Usage & limits screen, quota detection and automatic account switching (workers and lead)
-- [ ] Budgets (spending caps per run / agent)
+- [x] Budgets (spending and token caps per run)
 - [ ] Approval queue for risky actions
 - [x] Project memory (private notes per project + shared `.orhoai/memory.md`)
 - [ ] Kanban board view

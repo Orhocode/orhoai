@@ -65,6 +65,8 @@ export interface AttemptResult {
   ok: boolean;
   /** Why it failed; fed back to the agent on the next attempt. */
   reason?: string;
+  /** The attempt did not run (e.g. the budget ran out): cancel the task, no retry. */
+  skipped?: boolean;
 }
 
 /**
@@ -101,6 +103,8 @@ export interface Reassignment {
 export interface SchedulerResult {
   status: "done" | "failed" | "cancelled";
   tasks: Task[];
+  /** Why the scheduler stopped starting new work early (see `drain`). */
+  stopped?: string;
 }
 
 /**
@@ -119,6 +123,7 @@ export class Scheduler {
   private tried = new Map<TaskId, AgentId[]>();
   private controllers = new Map<TaskId, AbortController>();
   private cancelled = false;
+  private draining?: string;
   private wake?: () => void;
 
   constructor(private opts: SchedulerOptions) {
@@ -141,10 +146,24 @@ export class Scheduler {
     this.wake?.();
   }
 
+  /**
+   * Stop starting new work, e.g. because the budget ran out. Running attempts finish;
+   * tasks that would retry or are still waiting are cancelled with `reason`.
+   */
+  isDraining(): boolean {
+    return !!this.draining;
+  }
+
+  drain(reason: string): void {
+    if (this.draining || this.cancelled) return;
+    this.draining = reason;
+    this.wake?.();
+  }
+
   async run(): Promise<SchedulerResult> {
     const inFlight = new Set<Promise<void>>();
     for (;;) {
-      if (!this.cancelled) {
+      if (!this.cancelled && !this.draining) {
         for (const t of pickTasks([...this.tasks.values()], this.opts.limits)) {
           const p = this.attempt(t).finally(() => inFlight.delete(p));
           inFlight.add(p);
@@ -158,11 +177,16 @@ export class Scheduler {
     }
     // Anything still queued could not start (a dependency failed or was cancelled).
     for (const t of this.tasks.values())
-      if (t.status === "queued") this.setStatus(t, "cancelled", "Blocked by a failed dependency");
+      if (t.status === "queued") this.setStatus(t, "cancelled", this.draining ?? "Blocked by a failed dependency");
 
     const all = this.snapshot();
-    const status = this.cancelled ? "cancelled" : all.every((t) => t.status === "done") ? "done" : "failed";
-    return { status, tasks: all };
+    const status =
+      this.cancelled || (this.draining && !all.every((t) => t.status === "done"))
+        ? "cancelled"
+        : all.every((t) => t.status === "done")
+          ? "done"
+          : "failed";
+    return { status, tasks: all, ...(this.draining ? { stopped: this.draining } : {}) };
   }
 
   private async attempt(t: Task): Promise<void> {
@@ -193,7 +217,17 @@ export class Scheduler {
       return;
     }
     const reason = result.reason ?? "Attempt failed";
+    if (result.skipped) {
+      this.setStatus(t, "cancelled", reason);
+      this.cancelDependents(t.id);
+      return;
+    }
     this.failures.set(t.id, reason);
+    if (this.draining) {
+      this.setStatus(t, "failed", reason);
+      this.cancelDependents(t.id);
+      return;
+    }
     if (t.attempts < t.maxAttempts) {
       this.setStatus(t, "queued", `Retrying: ${reason}`);
       return;

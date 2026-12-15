@@ -22,6 +22,13 @@ export interface TeamConfig {
   gates: string[];
   /** Attempts per task before it fails. */
   maxAttempts: number;
+  /**
+   * Stop starting new work once the run has cost this much (USD, as the agent CLIs report
+   * it; on a subscription this is an estimate). Running tasks are allowed to finish.
+   */
+  budgetUsd?: number;
+  /** Same, counted in tokens (input + output), for CLIs that report no cost. */
+  budgetTokens?: number;
 }
 
 export const DEFAULT_TEAM: TeamConfig = {
@@ -61,6 +68,8 @@ export function normalizeTeam(
     review: input.review ?? DEFAULT_TEAM.review,
     gates: (input.gates ?? []).map((g) => String(g).trim()).filter(Boolean),
     maxAttempts: input.maxAttempts ?? DEFAULT_TEAM.maxAttempts,
+    budgetUsd: input.budgetUsd || undefined,
+    budgetTokens: input.budgetTokens || undefined,
   };
   if (!opts.leadCapable.includes(t.lead))
     errors.push(`"${t.lead}" cannot be the lead. Use one of: ${opts.leadCapable.join(", ")}.`);
@@ -76,6 +85,10 @@ export function normalizeTeam(
     errors.push("concurrency must be between 1 and 16.");
   if (!Number.isInteger(t.maxAttempts) || t.maxAttempts < 1 || t.maxAttempts > 10)
     errors.push("maxAttempts must be between 1 and 10.");
+  if (t.budgetUsd !== undefined && !(typeof t.budgetUsd === "number" && t.budgetUsd > 0))
+    errors.push("budgetUsd must be a positive number.");
+  if (t.budgetTokens !== undefined && !(Number.isInteger(t.budgetTokens) && t.budgetTokens > 0))
+    errors.push("budgetTokens must be a positive whole number.");
   return errors.length ? { errors } : { team: t, errors };
 }
 
@@ -95,10 +108,12 @@ export function readProjectConfig(repo: string): Partial<TeamConfig> | undefined
 
 export function writeProjectConfig(repo: string, team: TeamConfig): string {
   const file = join(repo, PROJECT_CONFIG);
-  const { leadModel, ...rest } = team;
+  const { leadModel, budgetUsd, budgetTokens, ...rest } = team;
   const out = {
     $schema: "https://raw.githubusercontent.com/Orhocode/orhoai/main/docs/orhoai.config.schema.json",
     ...rest,
+    ...(budgetUsd ? { budgetUsd } : {}),
+    ...(budgetTokens ? { budgetTokens } : {}),
     ...(leadModel ? { leadModel } : {}),
   };
   writeFileSync(file, JSON.stringify(out, null, 2) + "\n");

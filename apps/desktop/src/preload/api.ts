@@ -84,9 +84,7 @@ export interface OrhoApi {
   onTerminalData(listener: (id: string, data: string) => void): () => void;
   onTerminalExit(listener: (id: string, code: number) => void): () => void;
   /** Where the result would go: the repo's branch, uncommitted edits, remote, gh. */
-  applyStatus(
-    runId: string,
-  ): Promise<
+  applyStatus(runId: string): Promise<
     | {
         branch?: string;
         dirty: string[];

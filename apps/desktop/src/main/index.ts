@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
 import { DEFAULT_ACCOUNT } from "@orhoai/core";
 import type { AccountView, AgentView } from "../preload/api";
+import { captureDocs } from "./capture";
 import { RunManager } from "./runs";
 import { openTerminal } from "./terminal";
 
@@ -40,6 +41,15 @@ function createWindow() {
       sandbox: false,
     },
   });
+  if (process.env.ORHOAI_CAPTURE) {
+    const out = process.env.ORHOAI_CAPTURE;
+    win.webContents.once("did-finish-load", () => {
+      captureDocs(win!, out).catch((e) => {
+        console.error(e);
+        app.exit(1);
+      });
+    });
+  }
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else win.loadFile(join(__dirname, "../renderer/index.html"));
 }

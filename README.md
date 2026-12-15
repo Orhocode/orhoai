@@ -1,81 +1,160 @@
 <div align="center">
 
+<img src="docs/images/logo.svg" width="72" alt="" />
+
 # OrhoAI
 
-**The open-source agent development environment with an autonomous lead agent.**
+**An open-source agent orchestra for your codebase.**
 
-Plan with one lead agent. It splits the work, runs Claude Code, Codex, Antigravity and other
-coding agents in parallel, each in its own git worktree, gates every change on tests,
-reviews the diff and merges — while you watch from a live control room.
+You plan with one lead agent. It splits the work, runs Claude Code, Codex, Antigravity
+and other coding agents in parallel, each in its own git worktree, checks every change
+with your tests, reviews the diff, and merges what passes. You watch it all live.
 
-`Status: early development (Phase 1)` · `License: MIT`
+[![CI](https://github.com/Orhocode/orhoai/actions/workflows/ci.yml/badge.svg)](https://github.com/Orhocode/orhoai/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/license-MIT-8f7dff)
+![Status: early](https://img.shields.io/badge/status-early%20development-3cc6b4)
 
-[Türkçe](#türkçe) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Türkçe](#türkçe)
+
+<img src="docs/images/running.png" alt="OrhoAI control room: tasks running in parallel with live agent output" width="100%" />
 
 </div>
 
----
-
 ## Why OrhoAI?
 
-Agent IDEs let you run many coding agents side by side — but *you* still drive each one.
-OrhoAI adds a **lead agent** on top:
+Agent IDEs let you run many coding agents side by side, but you still drive each one
+yourself. OrhoAI puts a **lead agent** in charge:
 
-1. **Plan together.** You talk to the lead. It asks clarifying questions and drafts a plan:
-   a task tree with an assignee, a file scope and acceptance checks for every task.
-2. **Approve.** Nothing runs until you approve (and edit) the plan.
-3. **Autonomous execution.** The lead dispatches tasks to worker agents in isolated
-   worktrees, runs the acceptance gate, reviews diffs, retries or reassigns failures,
-   and merges what passes.
-4. **Watch & steer.** A control room shows every agent's live terminal, the task graph,
-   diffs, cost and a queue of decisions that need you.
+- **You talk to one agent.** The lead reads your repo, asks what it needs, and proposes a
+  plan: tasks, who does each one, and the commands that prove each task is done.
+- **Nothing runs until you approve.** Ask for changes in the chat, then press *Approve & run*.
+- **Workers run in parallel and in isolation.** Each task gets its own git worktree and
+  branch, so agents never step on each other or on your checkout.
+- **Every change is checked twice.** Your acceptance commands (tests, lint, build) must
+  pass, then the lead reviews the diff against the task. Failures go back to the worker
+  with the reason, and it fixes them.
+- **You stay in control.** A live control room shows every task, every agent's output,
+  every lead decision and the cost. Stop at any time. Your own branches are never
+  touched: you get one integration branch to review and merge.
 
-## Features (planned)
+## Screenshots
 
-| Area | Highlights |
+| Start a run | Approve the plan |
 |---|---|
-| **Lead agent** | planning chat · editable task tree · plan approval · dispatch · review · retry/reassign |
-| **Agents** | adapter per CLI: Claude Code, Codex, Antigravity CLI, Gemini CLI, Aider, OpenCode, Ollama, … · roles & permission levels |
-| **Isolation** | one git worktree per task · scoped files · no agent touches another's work |
-| **Quality gates** | tests / lint / typecheck must pass · lead reviews the diff · inline comments sent back to agents |
-| **Control room** | live terminals · task graph · status per agent · cost & quota meters · kill switch |
-| **Workspace** | split panes · real PTY terminals · diff viewer · embedded browser · command palette |
-| **Memory** | project memory in the repo (`.orhoai/memory`) · shared transcript of who did what |
-| **Governance** | approval queue for risky actions · budgets · append-only event log |
-| **Automation** | scheduled runs · webhooks (GitHub, Slack, …) · MCP server · plugins |
+| <img src="docs/images/new-run.png" alt="New run: goal, repository and team" /> | <img src="docs/images/plan.png" alt="The lead's plan, ready to approve" /> |
+| **Watch the workers** | **Review the result** |
+| <img src="docs/images/running.png" alt="Tasks running with live output" /> | <img src="docs/images/finished.png" alt="Finished run with the integration branch" /> |
 
-See the full plan in the [roadmap](docs/ROADMAP.md).
+## Supported agents
 
-## Repository layout
+OrhoAI runs the agent CLIs you already use, signed in with your own accounts and
+subscriptions. It never sees your passwords or API keys.
+
+| Agent | Lead | Worker | Accounts | Models |
+|---|:---:|:---:|---|---|
+| [Claude Code](https://docs.anthropic.com/claude-code) | ✅ | ✅ | many, side by side | Opus / Sonnet / Haiku |
+| [Codex CLI](https://github.com/openai/codex) | | ✅ | many, side by side | from your plan |
+| [Antigravity CLI](https://antigravity.google) (`agy`) | ✅ | ✅ | one per computer | from your plan (`agy models`) |
+| Gemini CLI | | 🧪 | one per computer | |
+
+More adapters are welcome: see [#5](https://github.com/Orhocode/orhoai/issues/5). An adapter is one file.
+
+## Quick start
+
+**You need** Node.js 22+, Git, and at least one agent CLI above, installed and signed in.
+
+```bash
+git clone https://github.com/Orhocode/orhoai.git
+cd orhoai
+npx pnpm@9 install
+npx pnpm@9 app
+```
+
+The app opens on **New run**. Without a folder, OrhoAI creates a throwaway **sandbox
+repo**, which is the safest way to try it. Pick one of the examples, press
+*Start planning*, then *Approve & run*.
+
+To work on a real project, click **Sandbox repo** and choose a git repository. OrhoAI only
+writes to its own `orhoai/<run>/…` branches.
+
+<details>
+<summary><b>Prefer the terminal?</b></summary>
+
+```bash
+npx pnpm@9 orho                 # sandbox repo
+npx pnpm@9 orho path/to/repo    # your repository
+```
+
+Chat with the lead, type `y` to approve, and watch the workers' output stream by.
+`ORHOAI_LEAD`, `ORHOAI_WORKERS=builder=claude-code,tester=antigravity` and
+`ORHOAI_REVIEW=off` change the team.
+</details>
+
+## How it works
 
 ```
-apps/desktop        Electron app (UI)
-packages/core       orchestrator: lead agent, scheduler, worktrees, gates, budget
+ you ⇄ lead agent ──► plan (tasks · assignees · acceptance commands) ──► you approve
+                                         │
+          ┌──────────────────────────────┼──────────────────────────────┐
+          ▼                              ▼                              ▼
+   worktree: task A               worktree: task B               worktree: task C
+   Claude Code                    Antigravity                    (after A and B)
+          │ run checks ─► lead review ─► commit on orhoai/<run>/<task>  │
+          └──────────────────────────────┬──────────────────────────────┘
+                                         ▼
+                          orhoai/<run>/_integration ──► you merge or open a PR
+```
+
+1. **Plan.** The lead reads the repository and the conversation, then answers with
+   questions or a structured plan, which is validated (ids, workers, dependency cycles).
+2. **Schedule.** Tasks start as soon as their dependencies are done, up to your
+   parallelism limit. A task's worktree starts from the branches it depends on.
+3. **Execute.** The worker gets a brief with scope and acceptance commands, and may run
+   those commands itself to check its work.
+4. **Gate and review.** OrhoAI runs the acceptance commands, then the lead reviews the diff
+   (scope, bugs, leftover debug code). Problems go back to the worker, up to 3 attempts.
+5. **Integrate.** All task branches are merged into one integration branch.
+
+Everything is an event in an append-only log (`~/.orhoai/runs`), which is how the UI
+updates live and how runs survive restarts. Details are in the [architecture](docs/ARCHITECTURE.md).
+
+## Accounts and cost
+
+- **Multiple accounts:** add several Claude Code or Codex accounts (work, personal, free
+  plan) under *Agents & accounts* and choose which one is active. Sign-in happens in the
+  agent's own CLI.
+- **Models:** the model pickers list what the active account can actually use.
+- **Cost:** agents bill your existing subscriptions or plans. The cost shown in the app is
+  what the agents report (for subscriptions, Claude Code reports an API-equivalent
+  estimate, not a charge).
+
+## Project layout
+
+```
+apps/desktop        Electron + React app: planning chat, control room, agents & accounts
+packages/core       orchestrator: lead, scheduler, worktrees, gates, review, events, accounts
 packages/adapters   one adapter per coding agent CLI
 packages/shared     domain types and the event model
-docs/               architecture and roadmap
+scripts/            terminal front end (orho), live demo, adapter verification
 ```
-
-## Requirements
-
-- Node.js 22+ and pnpm 9+
-- Git 2.40+
-- At least one coding agent CLI, signed in with your own account
-  (e.g. `claude`, `codex`, `agy`). OrhoAI never handles your API keys or passwords;
-  it runs the CLIs you already use.
 
 ## Development
 
 ```bash
-pnpm install
-pnpm typecheck                     # build packages + typecheck everything
-pnpm --filter @orhoai/desktop dev  # run the desktop app with hot reload
+npx pnpm@9 install
+npx pnpm@9 test               # build + unit and end-to-end tests (fake agents)
+npx pnpm@9 typecheck
+npx pnpm@9 app:dev            # desktop app with hot reload
+npx pnpm@9 verify:adapters    # check installed agent CLIs for real
+npx pnpm@9 demo               # two real agents build and test a module, live
 ```
 
 ## Contributing
 
-Contributions are welcome — read [CONTRIBUTING.md](CONTRIBUTING.md). Good first issues
-are labelled `good first issue`. A new agent adapter is a great first contribution.
+Contributions are welcome! Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[good first issues](https://github.com/Orhocode/orhoai/labels/good%20first%20issue). New
+agent adapters are a great first contribution. For bigger ideas, open a
+[discussion](https://github.com/Orhocode/orhoai/discussions).
 
 ## License
 
@@ -85,10 +164,27 @@ are labelled `good first issue`. A new agent adapter is a great first contributi
 
 ## Türkçe
 
-**OrhoAI**, açık kaynaklı bir ajan geliştirme ortamıdır. Bir **şef ajan** ile ne
-yapacağınızı konuşursunuz; şef planı çıkarır, siz onaylarsınız. Ardından şef işi
-görevlere böler, Claude Code, Codex, Gemini gibi ajanları her biri kendi git
-worktree'sinde paralel çalıştırır, testlerden geçirir, diff'leri inceler ve birleştirir.
-Siz her şeyi canlı bir kontrol odasından izler, gerektiğinde müdahale edersiniz.
+**OrhoAI**, kod tabanın için açık kaynaklı bir **ajan orkestrasyonu**.
 
-Ayrıntılar: [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md)
+- Bir **şef ajan** ile ne yapılacağını konuşursun. Şef repoyu inceler, sorular sorar ve
+  bir plan önerir: görevler, her görevi hangi ajanın yapacağı ve kabul kriterleri.
+- Sen **onaylamadan** hiçbir şey çalışmaz.
+- Onaydan sonra Claude Code, Codex ve Antigravity gibi ajanlar, her biri kendi git
+  worktree'sinde **paralel** çalışır.
+- Her değişiklik önce testlerden geçer, sonra şef tarafından incelenir. Sorun varsa iş,
+  sebebiyle birlikte ajana geri döner.
+- Sonunda her şey tek bir entegrasyon branch'inde birleştirilir. **Senin branch'lerine
+  dokunulmaz.**
+- Tüm süreci canlı bir **kontrol odasından** izlersin. Arayüz İngilizce ve Türkçe.
+
+**Hızlı başlangıç:** Node.js 22+, Git ve kurulu, giriş yapılmış en az bir ajan CLI'ı gerekir.
+
+```bash
+git clone https://github.com/Orhocode/orhoai.git
+cd orhoai
+npx pnpm@9 install
+npx pnpm@9 app
+```
+
+Klasör seçmezsen OrhoAI geçici bir sandbox repo kullanır, projelerine dokunulmaz.
+Ayrıntılar için: [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md)

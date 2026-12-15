@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { AgentAdapter } from "@orhoai/adapters";
 import type { AgentProfile, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
@@ -26,8 +28,37 @@ export interface ExecutorOptions {
   now?: () => string;
 }
 
+/**
+ * Write a small Node script, outside the worktree, that runs the task's checks in the
+ * worktree. Workers get permission for exactly `node "<script>"`: one plain command
+ * instead of arbitrary acceptance commands whose quotes, pipes and operators permission
+ * rules (Bash or PowerShell) cannot match reliably.
+ */
+export function writeCheckScript(dir: string, name: string, cwd: string, checks: string[]): string {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${name}.mjs`).replace(/\\/g, "/");
+  writeFileSync(
+    file,
+    `// OrhoAI acceptance checks. Runs each command in the task's worktree; stops at the first failure.
+import { spawnSync } from "node:child_process";
+const cwd = ${JSON.stringify(cwd)};
+const checks = ${JSON.stringify(checks, null, 2)};
+for (const command of checks) {
+  console.log("$ " + command);
+  const r = spawnSync(command, { cwd, shell: true, stdio: "inherit" });
+  if (r.status !== 0) {
+    console.log("\\nFAILED (exit " + r.status + "): " + command);
+    process.exit(r.status || 1);
+  }
+}
+console.log("\\nAll " + checks.length + " check(s) passed.");
+`,
+  );
+  return `node "${file}"`;
+}
+
 /** The instructions a worker receives for one attempt. */
-export function buildWorkerPrompt(task: Task, previousFailure?: string): string {
+export function buildWorkerPrompt(task: Task, previousFailure?: string, checkCommand?: string): string {
   const parts = [
     `You are a worker agent in OrhoAI. Complete this task in the current directory (a git worktree).`,
     `## Task: ${task.title}`,
@@ -35,9 +66,10 @@ export function buildWorkerPrompt(task: Task, previousFailure?: string): string 
   ];
   if (task.scope.length) parts.push(`## Scope\nOnly change these files or globs:\n${task.scope.map((s) => `- ${s}`).join("\n")}`);
   if (task.acceptance.length) {
-    parts.push(
-      `## Acceptance\nThese commands must pass afterwards. You are allowed to run them: run them before you finish and fix anything that fails.\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}`,
-    );
+    const run = checkCommand
+      ? `Run them all with this one command (you are allowed to run it), before you finish, and fix anything that fails:\n\n    ${checkCommand}`
+      : `You are allowed to run them: run them before you finish and fix anything that fails.`;
+    parts.push(`## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}\n\n${run}`);
   }
   if (previousFailure) parts.push(`## Your previous attempt failed\nFix this:\n\n${previousFailure}`);
   parts.push(`Do not commit; OrhoAI commits your changes after the checks pass. Do not push.`);
@@ -77,10 +109,13 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
     const env = o.accounts?.env(adapter) ?? {};
     const model = profile.model ?? o.accounts?.model(adapter);
     const checks = [...(o.defaultGates ?? []), ...task.acceptance];
+    const checkCommand = checks.length
+      ? writeCheckScript(join(o.worktrees.root, "_checks"), `${o.runId}-${task.id}`, wt.path, checks)
+      : undefined;
     const res = await adapter.run(
       {
-        prompt: buildWorkerPrompt(task, previousFailure),
-        allowedCommands: checks,
+        prompt: buildWorkerPrompt(task, previousFailure, checkCommand),
+        allowedCommands: checkCommand ? [checkCommand, ...checks] : [],
         cwd: wt.path,
         model,
         permission: profile.permission,

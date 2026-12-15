@@ -111,7 +111,7 @@ Claude Code (`--output-format json --json-schema --permission-mode plan
 **Planning** (`PlanningSession`). Each user message is one lead turn. The lead reads the
 repository and the whole conversation (and the current plan, when revising) and returns
 `{ reply, plan | null }`: questions while the goal is unclear, a complete plan once it is
-clear. `normalizePlan` checks the plan (kebab-case unique ids, known workers, non-empty
+clear. A task that tests or builds on another task's code must depend on it. `normalizePlan` checks the plan (kebab-case unique ids, known workers, non-empty
 briefs, no unknown dependencies or cycles) and reports every problem at once; the lead
 gets one repair turn. The conversation is stored as `chat.message` events, plans as
 `plan.proposed`, the lead's cost as `agent.usage`.
@@ -120,7 +120,10 @@ gets one repair turn. The conversation is stored as `chat.message` events, plans
 scheduler with the task executor. Each task's worktree starts from the branch of its
 first dependency, with the other dependencies merged in, so a task sees the work it
 builds on. When every task is done, all task branches are merged (dependency order) into
-`orhoai/<run>/_integration`. The user's branches are never touched: they review that
+`orhoai/<run>/_integration`, and every task's acceptance commands run once more on the
+merged result. Each task was only checked on its own branch; the final gate catches
+tasks that break each other, and checks that passed vacuously (e.g. tests that skipped
+because the code they test was not on their branch). The user's branches are never touched: they review that
 branch and merge it, or open a PR from it.
 
 `scripts/orho.mjs` (`pnpm orho [repo]`) is the terminal front end: chat with the lead,
@@ -193,10 +196,13 @@ output into the reason the agent sees on its next attempt.
 `scripts/demo-run.mjs` runs this end to end with real agents (Claude Code builds a
 module, Antigravity writes its tests) and prints the event stream live.
 
-**Workers can run their own checks.** The task's acceptance commands (and default gates)
-are passed to the adapter as `allowedCommands`, and the prompt tells the worker to run
-them before finishing. Claude Code gets them as exact `--allowedTools "Bash(<cmd>)"`
-rules (package-manager scripts also with extra arguments), since print mode cannot
+**Workers can run their own checks.** OrhoAI writes a small Node script outside the
+worktree (`~/.orhoai/worktrees/<repo>/_checks/<run>-<task>.mjs`) that runs the task's
+default gates and acceptance commands in the worktree. The worker is told to run it as
+one plain command, `node "<script>"`, which is passed to the adapter in
+`allowedCommands` together with the raw commands. A single plain command matches
+permission rules reliably, where quotes, `||` or emoji in raw acceptance commands do not. Claude Code gets them as exact `--allowedTools` rules for both its Bash and
+PowerShell tools (package-manager scripts also with extra arguments), since print mode cannot
 answer permission prompts; Codex `exec` and Antigravity in `auto` already run commands
 in their sandbox. The worker catches its own failures before the gate, which saves
 attempts. Workers also run with `--strict-mcp-config`: they don't need the user's MCP

@@ -4,6 +4,7 @@ import type { AgentProfile, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
 import type { EventStore } from "./event-store.js";
 import { createTaskExecutor } from "./executor.js";
+import { describeGateFailure, runGate } from "./gates.js";
 import { projectRun } from "./projection.js";
 import type { Reviewer } from "./review.js";
 import { Scheduler, type Limits, type SchedulerResult } from "./scheduler.js";
@@ -105,7 +106,7 @@ export class Orchestrator {
       this.decide(`Run ${result.status}. Task branches are kept for inspection.`);
       return result;
     }
-    return { ...result, ...this.integrate(result.tasks, base) };
+    return { ...result, ...(await this.integrate(result.tasks, base)) };
   }
 
   cancel(): void {
@@ -127,8 +128,14 @@ export class Orchestrator {
     return undefined;
   }
 
-  /** Merge all task branches (dependency order) into the integration branch. */
-  private integrate(tasks: Task[], base: string): Pick<RunOutcome, "integrationBranch" | "integrationError"> {
+  /**
+   * Merge all task branches (dependency order) into the integration branch, then run
+   * every task's acceptance commands there once more. Each task was checked on its own
+   * branch; only the merged result shows whether they work together (and catches checks
+   * that passed vacuously, e.g. tests that skipped because the code they test was not
+   * there yet).
+   */
+  private async integrate(tasks: Task[], base: string): Promise<Pick<RunOutcome, "integrationBranch" | "integrationError">> {
     const wt = this.o.worktrees.create(this.o.runId, INTEGRATION, base);
     for (const t of topoOrder(tasks)) {
       const branch = WorktreeManager.branchName(this.o.runId, t.id);
@@ -141,7 +148,27 @@ export class Orchestrator {
         return { integrationError: error };
       }
     }
-    this.decide(`All tasks merged into ${wt.branch}. Review it and merge it into your branch, or open a pull request.`);
+
+    const checks = [...new Set([...(this.o.defaultGates ?? []), ...topoOrder(tasks).flatMap((t) => t.acceptance)])];
+    if (checks.length) {
+      this.decide(`Running all ${checks.length} acceptance check(s) on the merged result…`);
+      const gate = await runGate(checks, wt.path, { timeoutMs: this.o.gateTimeoutMs });
+      for (const r of gate.results) {
+        this.o.store.append(this.o.runId, {
+          type: "agent.output",
+          taskId: INTEGRATION,
+          agentId: "gate",
+          chunk: `\n$ ${r.command}  (exit ${r.exitCode}, ${Math.round(r.durationMs / 100) / 10}s)\n${r.output}\n`,
+          at: this.now(),
+        });
+      }
+      if (!gate.ok) {
+        const error = `The merged result fails its checks. ${describeGateFailure(gate)}`;
+        this.decide(error);
+        return { integrationBranch: wt.branch, integrationError: error };
+      }
+    }
+    this.decide(`All tasks merged into ${wt.branch} and all checks pass on the merged result. Review it and merge it into your branch, or open a pull request.`);
     return { integrationBranch: wt.branch };
   }
 }

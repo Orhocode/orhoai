@@ -12,9 +12,12 @@ export function bashRules(commands: string[]): string[] {
   for (const raw of commands) {
     const cmd = raw.trim();
     if (!cmd) continue;
-    rules.add(`Bash(${cmd})`);
-    const pm = cmd.match(/^(npm|pnpm|yarn|bun)(\s+run)?\s+([\w:.-]+)/);
-    if (pm) rules.add(`Bash(${pm[0]}:*)`);
+    // Claude Code runs shell commands through Bash, or PowerShell on Windows.
+    for (const tool of ["Bash", "PowerShell"]) {
+      rules.add(`${tool}(${cmd})`);
+      const pm = cmd.match(/^(npm|pnpm|yarn|bun)(\s+run)?\s+([\w:.-]+)/);
+      if (pm) rules.add(`${tool}(${pm[0]}:*)`);
+    }
   }
   return [...rules];
 }

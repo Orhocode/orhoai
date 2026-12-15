@@ -55,6 +55,12 @@ export interface TeamConfig {
    */
   shared?: string[];
   /**
+   * Start the work as soon as the lead has a valid plan, without waiting for Approve. The
+   * lead then plans with reasonable assumptions instead of asking questions. Budgets and
+   * approvals for risky changes still apply.
+   */
+  autoStart?: boolean;
+  /**
    * Ask the user before accepting risky changes: new dependencies, deleted files, CI or
    * Docker config, files that usually hold secrets. Default true.
    */
@@ -104,6 +110,7 @@ export function normalizeTeam(
     budgetUsd: input.budgetUsd || undefined,
     budgetTokens: input.budgetTokens || undefined,
     approvals: input.approvals ?? true,
+    autoStart: input.autoStart || undefined,
     setup: (input.setup ?? []).map((c) => String(c).trim()).filter(Boolean),
     shared: (input.shared ?? []).map((c) => String(c).trim().replace(/\\/g, "/").replace(/\/+$/, "")).filter(Boolean),
   };

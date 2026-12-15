@@ -87,6 +87,11 @@
       },
       "description": "Folders (git-ignored, inside the repo) every task works in directly, e.g. .tmp/filmler. Never committed; work carries over between tasks and runs."
     },
+    "autoStart": {
+      "type": "boolean",
+      "default": false,
+      "description": "Start the work as soon as the lead has a valid plan, without waiting for Approve (the lead plans with reasonable assumptions instead of asking)."
+    },
     "approvals": {
       "type": "boolean",
       "default": true,

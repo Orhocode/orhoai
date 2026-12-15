@@ -215,6 +215,14 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
               <input type="checkbox" checked={team.review} onChange={(e) => patch({ review: e.target.checked })} />
               <span>{t("new.review")}</span>
             </label>
+            <label className="field check" title={t("new.autoStartHint")}>
+              <input
+                type="checkbox"
+                checked={!!team.autoStart}
+                onChange={(e) => patch({ autoStart: e.target.checked || undefined })}
+              />
+              <span>{t("new.autoStart")}</span>
+            </label>
             {team.review && (
               <label className="field wide" title={t("new.reviewModelHint")}>
                 <span>{t("new.reviewModel")}</span>

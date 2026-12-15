@@ -37,6 +37,8 @@ export interface PlanningOptions {
   memory?: string;
   /** Folders every task works in directly (git-ignored), e.g. a film workspace. */
   shared?: string[];
+  /** The work starts as soon as there is a plan: plan with assumptions instead of asking. */
+  autoStart?: boolean;
   maxAttempts?: number;
   timeoutMs?: number;
   now?: () => string;
@@ -50,7 +52,7 @@ export function shellNote(platform = process.platform): string {
 }
 
 export function buildLeadPrompt(
-  o: { workers: AgentProfile[]; adapters?: string[]; memory?: string; shared?: string[] },
+  o: { workers: AgentProfile[]; adapters?: string[]; memory?: string; shared?: string[]; autoStart?: boolean },
   messages: { role: string; text: string }[],
   current?: Plan,
   fix?: string[],
@@ -82,6 +84,10 @@ export function buildLeadPrompt(
   if (o.shared?.length)
     parts.push(
       `## Shared folders\nEvery task works directly in these folders of the user's checkout (git-ignored, never committed, kept between tasks and runs): ${o.shared.map((s) => `\`${s}\``).join(", ")}. Plan work that belongs there (drafts, media workspaces, notes) in these folders; acceptance commands can check files there. Tasks that only change files there are fine.`,
+    );
+  if (o.autoStart)
+    parts.push(
+      `## The work starts automatically\nThe user turned on automatic start: as soon as you return a valid plan, the workers begin, without waiting for approval. So always return a plan in this answer. Do not ask questions; make reasonable assumptions and list them briefly in "reply". Only if the goal truly cannot be planned (it is empty or contradictory), set "plan" to null and say why. If the user explicitly asked you to explain first and not start, explain and set "plan" to null.`,
     );
   const mem = memorySection(o.memory);
   if (mem) parts.push(mem);
@@ -147,7 +153,7 @@ export class PlanningSession {
     for (let attempt = 0; attempt < 2; attempt++) {
       const state = projectRun(this.o.runId, this.o.store.read(this.o.runId));
       const prompt = buildLeadPrompt(
-        { workers: this.o.workers, memory: this.o.memory, shared: this.o.shared },
+        { workers: this.o.workers, memory: this.o.memory, shared: this.o.shared, autoStart: this.o.autoStart },
         state.messages,
         state.plan,
         fix,

@@ -86,6 +86,9 @@ const en = {
   "out.open": "Open",
   "out.note": "A file that already existed was kept; the new one sits next to it with an .orhoai-… name.",
   "pe.outputs": "Output files, not committed (videos, renders; one glob per line)",
+  "new.autoStart": "Start automatically",
+  "new.autoStartHint":
+    "The lead plans without asking questions, and the workers start as soon as there is a plan, without waiting for Approve. Budgets and approvals for risky changes still apply.",
   "new.allCommands": "All commands",
   "new.allCommandsHint":
     "Let this worker run any command without asking (renders, media tools, generators). It works in its own copy of the repo, but it can write to shared folders and to your machine.",
@@ -330,6 +333,9 @@ const tr: Record<Key, string> = {
   "out.open": "Aç",
   "out.note": "Aynı adda bir dosya zaten varsa korunur; yenisi yanına .orhoai-… adıyla konur.",
   "pe.outputs": "Çıktı dosyaları, commit'lenmez (video, render; her satıra bir desen)",
+  "new.autoStart": "Otomatik başlat",
+  "new.autoStartHint":
+    "Şef soru sormadan plan yapar, plan olunca işçiler Onayla beklemeden başlar. Bütçe ve riskli değişiklik onayları yine çalışır.",
   "new.allCommands": "Tüm komutlar",
   "new.allCommandsHint":
     "Bu işçi her komutu sormadan çalıştırabilsin (render, medya araçları, üreticiler). Reponun kendi kopyasında çalışır ama paylaşılan klasörlere ve bilgisayarına yazabilir.",

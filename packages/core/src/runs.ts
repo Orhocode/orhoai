@@ -363,7 +363,7 @@ export class RunManager {
     const cfg: RunConfig = { ...team, runId, repo, sandbox: !input.repo };
     writeFileSync(this.configPath(runId), JSON.stringify(cfg, null, 2));
     writeFileSync(join(this.home, "team.json"), JSON.stringify(team, null, 2));
-    void this.withBusy(runId, () => this.session(cfg).start(input.goal.trim()));
+    void this.withBusy(runId, () => this.session(cfg).start(input.goal.trim())).then(() => this.autoStart(runId));
     return runId;
   }
 
@@ -398,6 +398,7 @@ export class RunManager {
       workers: this.profiles(cfg),
       memory: this.memoryFor(cfg),
       shared: cfg.shared,
+      autoStart: cfg.autoStart,
       maxAttempts: cfg.maxAttempts,
     });
   }
@@ -412,7 +413,7 @@ export class RunManager {
       );
     if (this.busy.has(runId)) throw new Error("The lead is still working on the previous message.");
     const cfg = this.config(runId);
-    void this.withBusy(runId, () => this.session(cfg).send(text));
+    void this.withBusy(runId, () => this.session(cfg).send(text)).then(() => this.autoStart(runId));
   }
 
   /**
@@ -440,6 +441,21 @@ export class RunManager {
     });
     this.store.append(runId, { type: "plan.proposed", runId, plan, at });
     return { errors: [] };
+  }
+
+  /** With autoStart, approve the plan as soon as the lead has one. */
+  private autoStart(runId: string): void {
+    const cfg = this.config(runId);
+    if (!cfg.autoStart) return;
+    const s = projectRun(runId, this.store.read(runId));
+    if (s.phase !== "planning" || !s.plan || this.busy.has(runId)) return;
+    this.store.append(runId, {
+      type: "lead.decision",
+      runId,
+      message: "Automatic start is on: the plan starts without waiting for approval.",
+      at: new Date().toISOString(),
+    });
+    this.approve(runId);
   }
 
   private steering = new Set<string>();

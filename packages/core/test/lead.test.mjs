@@ -338,6 +338,7 @@ test("revise: the user's comments reach the review and the memory prompt; a no-o
   });
   assert.match(learn, /asked for these changes after reviewing it: Add a separator/);
   assert.match(learn, /Never record the opposite of a change the user requested/);
+  assert.match(learn, /Never infer the user.s taste/);
 
   // A worker that ignores the comments: the revision fails instead of passing an empty diff.
   const repo = tmp("orhoai-noop-");

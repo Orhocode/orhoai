@@ -13,6 +13,12 @@ export interface TeamWorker {
 export interface TeamConfig {
   lead: string;
   leadModel?: string;
+  /**
+   * Model for the lead's routine calls: reviewing changes, deciding hand-overs and updating
+   * the project memory. Planning keeps `leadModel`. A cheaper model here cuts most of the
+   * lead's cost. Omit to use `leadModel`.
+   */
+  reviewModel?: string;
   workers: TeamWorker[];
   /** Tasks running at once. */
   concurrency: number;
@@ -57,6 +63,7 @@ export function normalizeTeam(
   const t: TeamConfig = {
     lead: input.lead ?? DEFAULT_TEAM.lead,
     leadModel: input.leadModel?.trim() || undefined,
+    reviewModel: input.reviewModel?.trim() || undefined,
     workers: (input.workers ?? DEFAULT_TEAM.workers).map((w) => ({
       id: String(w.id ?? "")
         .trim()
@@ -108,13 +115,14 @@ export function readProjectConfig(repo: string): Partial<TeamConfig> | undefined
 
 export function writeProjectConfig(repo: string, team: TeamConfig): string {
   const file = join(repo, PROJECT_CONFIG);
-  const { leadModel, budgetUsd, budgetTokens, ...rest } = team;
+  const { leadModel, reviewModel, budgetUsd, budgetTokens, ...rest } = team;
   const out = {
     $schema: "https://raw.githubusercontent.com/Orhocode/orhoai/main/docs/orhoai.config.schema.json",
     ...rest,
     ...(budgetUsd ? { budgetUsd } : {}),
     ...(budgetTokens ? { budgetTokens } : {}),
     ...(leadModel ? { leadModel } : {}),
+    ...(reviewModel ? { reviewModel } : {}),
   };
   writeFileSync(file, JSON.stringify(out, null, 2) + "\n");
   return file;

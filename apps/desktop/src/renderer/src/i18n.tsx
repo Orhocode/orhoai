@@ -79,6 +79,10 @@ const en = {
   "new.teamNote": "Each worker runs in its own git worktree.",
   "new.lead": "Lead",
   "new.leadModel": "Lead model",
+  "new.reviewModel": "Review model",
+  "new.reviewModelHint":
+    "Used for reviews, hand-overs and memory updates; planning uses the lead model. A cheaper model here cuts most of the lead's cost.",
+  "new.sameAsLead": "Same as the lead model",
   "new.parallel": "In parallel",
   "new.tasks": "{n} tasks",
   "new.task": "1 task",
@@ -245,6 +249,10 @@ const tr: Record<Key, string> = {
   "new.teamNote": "Her işçi kendi git worktree'sinde çalışır.",
   "new.lead": "Şef",
   "new.leadModel": "Şef modeli",
+  "new.reviewModel": "İnceleme modeli",
+  "new.reviewModelHint":
+    "İncelemelerde, devretme kararlarında ve hafıza güncellemesinde kullanılır; planlama şef modeliyle yapılır. Burada daha ucuz bir model seçmek şefin maliyetinin çoğunu düşürür.",
+  "new.sameAsLead": "Şef modeliyle aynı",
   "new.parallel": "Aynı anda",
   "new.tasks": "{n} görev",
   "new.task": "1 görev",

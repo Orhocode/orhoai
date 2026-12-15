@@ -8,6 +8,10 @@
     "$schema": { "type": "string" },
     "lead": { "type": "string", "description": "Agent that plans and reviews, e.g. claude-code or antigravity." },
     "leadModel": { "type": "string", "description": "Model for the lead; omit for the account's default." },
+    "reviewModel": {
+      "type": "string",
+      "description": "Model for the lead's reviews, hand-over decisions and memory updates (planning keeps leadModel). Omit to use leadModel."
+    },
     "workers": {
       "type": "array",
       "minItems": 1,

@@ -168,3 +168,34 @@ test("errors during planning become a lead message instead of crashing", async (
   await m.idle(runId);
   assert.match(projectRun(runId, m.events(runId)).messages.at(-1).text, /CLI not signed in/);
 });
+
+test("reviewModel is used for reviews and memory, leadModel for planning", async () => {
+  const models = [];
+  const recLead = {
+    ...lead,
+    ask: async (req) => {
+      const kind = req.prompt.includes("reviewing a worker's change")
+        ? "review"
+        : req.prompt.includes("worth remembering")
+          ? "learn"
+          : "plan";
+      models.push([kind, req.model]);
+      if (kind === "learn") return { data: { notes: [] } };
+      return lead.ask(req);
+    },
+  };
+  const m = new RunManager({ home: tmp("orhoai-home-"), adapters: [recLead, worker] });
+  const { dir } = repo();
+  const t = { ...team, workers: [team.workers[0]], leadModel: "big", reviewModel: "small", review: true };
+  assert.equal(m.checkTeam(t).team.reviewModel, "small");
+  const id = m.create({ goal: "Do it", repo: dir, team: t });
+  await m.idle(id);
+  m.approve(id);
+  await new Promise((r) => setTimeout(r, 50));
+  await m.idle(id);
+  assert.deepEqual(models, [
+    ["plan", "big"],
+    ["review", "small"],
+    ["learn", "small"],
+  ]);
+});

@@ -15,10 +15,13 @@ function ModelSelect({
   agent,
   value,
   onChange,
+  emptyLabel,
 }: {
   agent: string;
   value?: string;
   onChange: (m: string | undefined) => void;
+  /** Text of the "no model chosen" option; defaults to "Default model". */
+  emptyLabel?: string;
 }) {
   const { t } = useI18n();
   const [models, setModels] = useState<ModelOption[] | null>(null);
@@ -32,7 +35,7 @@ function ModelSelect({
   }, [agent]);
   return (
     <select value={value ?? ""} disabled={!models} onChange={(e) => onChange(e.target.value || undefined)}>
-      <option value="">{models ? t("new.defaultModel") : t("new.loadingModels")}</option>
+      <option value="">{models ? (emptyLabel ?? t("new.defaultModel")) : t("new.loadingModels")}</option>
       {models?.map((m) => (
         <option key={m.id} value={m.id}>
           {m.label}
@@ -183,7 +186,10 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
           <div className="team-grid">
             <label className="field">
               <span>{t("new.lead")}</span>
-              <select value={team.lead} onChange={(e) => patch({ lead: e.target.value, leadModel: undefined })}>
+              <select
+                value={team.lead}
+                onChange={(e) => patch({ lead: e.target.value, leadModel: undefined, reviewModel: undefined })}
+              >
                 {leadCapable.map((a) => (
                   <option key={a.key} value={a.key}>
                     {a.displayName}
@@ -209,6 +215,17 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
               <input type="checkbox" checked={team.review} onChange={(e) => patch({ review: e.target.checked })} />
               <span>{t("new.review")}</span>
             </label>
+            {team.review && (
+              <label className="field wide" title={t("new.reviewModelHint")}>
+                <span>{t("new.reviewModel")}</span>
+                <ModelSelect
+                  agent={team.lead}
+                  value={team.reviewModel}
+                  emptyLabel={t("new.sameAsLead")}
+                  onChange={(reviewModel) => patch({ reviewModel })}
+                />
+              </label>
+            )}
           </div>
           <div className="workers">
             {workers.map((w, i) => (

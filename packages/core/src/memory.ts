@@ -148,6 +148,7 @@ export function buildLearnPrompt(input: {
     `## Already remembered\n${input.memory.trim() || "(nothing yet)"}`,
     `## Rules
 - Return at most 5 short, durable facts about THIS PROJECT that would help plan or do future work: real build/test commands, layout and conventions, the user's stated preferences, traps that caused failures here and how they were fixed.
+- A preference counts only if the user said it in the conversation or in review comments. Never infer the user's taste from how you or the workers happened to do things.
 - Not about this run's specific goal, not generic coding advice, not anything already remembered. If nothing qualifies, return an empty list.
 - What the user asked for is their preference. Never record the opposite of a change the user requested, even if a reviewer or worker pushed back on it.
 - One sentence each, in the language the user wrote in.`,

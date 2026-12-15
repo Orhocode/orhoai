@@ -2,7 +2,8 @@
 // Usage: pnpm -r build && node scripts/orho.mjs [path/to/git/repo]
 // Without a path it uses a throwaway sandbox repo, so nothing of yours is touched.
 // The team comes from the repo's orhoai.config.json, else the last used team. Override with
-// ORHOAI_LEAD=claude-code, ORHOAI_WORKERS=builder=claude-code,tester=antigravity, ORHOAI_REVIEW=off.
+// ORHOAI_LEAD=claude-code, ORHOAI_WORKERS=builder=claude-code,tester=antigravity, ORHOAI_REVIEW=off,
+// ORHOAI_REVIEW_MODEL=haiku (cheaper model for reviews).
 // Runs are shared with the desktop app (same ~/.orhoai).
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -37,7 +38,9 @@ const wanted = { ...base };
 if (process.env.ORHOAI_LEAD) {
   wanted.lead = process.env.ORHOAI_LEAD;
   wanted.leadModel = undefined;
+  wanted.reviewModel = undefined;
 }
+if (process.env.ORHOAI_REVIEW_MODEL) wanted.reviewModel = process.env.ORHOAI_REVIEW_MODEL;
 if (process.env.ORHOAI_WORKERS) {
   wanted.workers = process.env.ORHOAI_WORKERS.split(",").map((pair) => {
     const [id, adapter] = pair.split("=");
@@ -54,7 +57,7 @@ const describeWorker = (w) => `${w.id}=${w.adapter}${w.model ? `:${w.model}` : "
 console.log(`${c.bold}OrhoAI${c.reset}`);
 console.log(`${c.dim}repo:  ${repo ?? "(sandbox)"}${c.reset}`);
 console.log(
-  `${c.dim}team:  ${source === "project" ? "orhoai.config.json" : "last used"} · lead ${team.lead}${team.leadModel ? ` (${team.leadModel})` : ""} · ${team.workers.map(describeWorker).join(", ")}${c.reset}\n`,
+  `${c.dim}team:  ${source === "project" ? "orhoai.config.json" : "last used"} · lead ${team.lead}${team.leadModel ? ` (${team.leadModel})` : ""}${team.reviewModel ? `, reviews ${team.reviewModel}` : ""} · ${team.workers.map(describeWorker).join(", ")}${c.reset}\n`,
 );
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });

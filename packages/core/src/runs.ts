@@ -276,11 +276,12 @@ export class RunManager {
     }));
   }
 
-  private lead(cfg: RunConfig) {
+  /** The lead for planning, or (`routine`) for reviews, hand-overs and memory with `reviewModel`. */
+  private lead(cfg: RunConfig, routine = false) {
     const adapter = this.adapter(cfg.lead);
     return {
       adapter,
-      model: cfg.leadModel ?? this.accounts.model(adapter),
+      model: (routine ? cfg.reviewModel : undefined) ?? cfg.leadModel ?? this.accounts.model(adapter),
       env: this.accounts.env(adapter),
       accounts: this.accounts,
     };
@@ -382,7 +383,7 @@ export class RunManager {
     // Learning costs a lead call; never past the budget.
     if (budgetUsed(runSpend(events), { usd: cfg.budgetUsd, tokens: cfg.budgetTokens }) >= 1) return [];
     const s = projectRun(runId, events);
-    const lead = this.lead(cfg);
+    const lead = this.lead(cfg, true);
     if (!lead.adapter.ask) return [];
     const note = (message: string) =>
       this.store.append(runId, { type: "lead.decision", runId, message, at: new Date().toISOString() });
@@ -440,7 +441,7 @@ export class RunManager {
       memory: this.memoryFor(cfg),
       budget: { usd: cfg.budgetUsd, tokens: cfg.budgetTokens },
       agentTimeoutMs: 20 * 60_000,
-      review: cfg.review ? this.lead(cfg) : undefined,
+      review: cfg.review ? this.lead(cfg, true) : undefined,
     });
   }
 

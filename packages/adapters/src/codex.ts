@@ -67,7 +67,15 @@ export const codex: AgentAdapter = {
   run(req, onOutput) {
     const args = ["exec", "--skip-git-repo-check"];
     if (req.model) args.push("--model", req.model);
-    args.push("--sandbox", req.permission === "read-only" ? "read-only" : "workspace-write");
+    // Full also lifts the sandbox, so it can write to shared folders outside the worktree.
+    args.push(
+      "--sandbox",
+      req.permission === "read-only"
+        ? "read-only"
+        : req.permission === "full"
+          ? "danger-full-access"
+          : "workspace-write",
+    );
     args.push("-"); // read the prompt from stdin (multi-line safe on every platform)
     return runCli("codex", args, req.cwd, onOutput, { ...req, input: req.prompt });
   },

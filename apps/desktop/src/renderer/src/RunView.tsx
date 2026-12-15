@@ -654,15 +654,15 @@ function Approvals({ runId, state, onShow }: { runId: string; state: RunState; o
           <div className="approval-actions">
             <input
               type="text"
-              placeholder={t("approvals.notePlaceholder")}
+              placeholder={/ asks: /.test(a.action) ? t("approvals.answerPlaceholder") : t("approvals.notePlaceholder")}
               value={notes[a.id] ?? ""}
               onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })}
             />
             <button className="btn ghost" onClick={() => answer(a.id, false)}>
-              {t("approvals.reject")}
+              {/ asks: /.test(a.action) ? t("approvals.stopTask") : t("approvals.reject")}
             </button>
             <button className="btn primary" onClick={() => answer(a.id, true)}>
-              <IconCheck /> {t("approvals.approve")}
+              <IconCheck /> {/ asks: /.test(a.action) ? t("approvals.answer") : t("approvals.approve")}
             </button>
           </div>
         </div>
@@ -674,6 +674,10 @@ function Approvals({ runId, state, onShow }: { runId: string; state: RunState; o
 
 /** Approval actions come from core in English ("task: Adds or changes dependencies"); translate the known ones. */
 function actionText(action: string, t: ReturnType<typeof useI18n>["t"]): string {
+  if (/ asks: /.test(action)) {
+    const [who, q] = action.split(/ asks: (.*)/s);
+    return t("approvals.asks", { task: who ?? "", question: q ?? "" });
+  }
   const [task, what] = action.includes(": ")
     ? [action.slice(0, action.indexOf(": ")), action.slice(action.indexOf(": ") + 2)]
     : ["", action];

@@ -3,7 +3,7 @@ import type { AgentAdapter } from "@orhoai/adapters";
 import type { AgentProfile, ReviewComment, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
 import type { EventStore } from "./event-store.js";
-import { createTaskExecutor, type ExecutorOptions } from "./executor.js";
+import { createTaskExecutor, reportedIssues, type ExecutorOptions } from "./executor.js";
 import { describeGateFailure, runGate } from "./gates.js";
 import { projectRun } from "./projection.js";
 import { normalizePlan } from "./plan.js";
@@ -42,6 +42,8 @@ export interface OrchestratorOptions {
   budget?: Budget;
   /** Risky changes wait for the user's yes before they are committed. */
   approvals?: ExecutorOptions["approvals"];
+  /** Where workers' questions to the user wait (ORHOAI-ASK). */
+  questions?: ExecutorOptions["questions"];
   /** Hand a task that failed all its attempts to another worker. Default true. */
   reassign?: boolean;
   agentTimeoutMs?: number;
@@ -93,6 +95,79 @@ export class Orchestrator {
     return undefined;
   }
 
+  /**
+   * Looping checks: when a task with `loop` passes but reports problems (ORHOAI-ISSUES: n),
+   * add a fix task for its fixer and the next round of the check, and make everything that
+   * waited for this check wait for the new round instead.
+   */
+  private looped(inner: ExecuteTask): ExecuteTask {
+    return async (task, ctx) => {
+      const r = await inner(task, ctx);
+      if (!r.ok || !task.loop || !this.scheduler?.isRunning()) return r;
+      const output = projectRun(this.o.runId, this.o.store.read(this.o.runId)).output[task.id] ?? "";
+      const issues = reportedIssues(output);
+      const round = task.round ?? 1;
+      if (issues === undefined) {
+        this.decide(`${task.id} did not report how many problems it found (ORHOAI-ISSUES); taking it as none.`);
+        return r;
+      }
+      if (issues === 0) {
+        if (round > 1) this.decide(`${task.id}: no problems left after ${round} round(s).`);
+        return r;
+      }
+      if (round >= task.loop.maxRounds) {
+        this.decide(`${task.id} still finds ${issues} problem(s) after ${round} round(s); the loop stops here.`);
+        return r;
+      }
+      const base = task.id.replace(/-r\d+$/, "");
+      const fixId = `${base}-fix${round}`;
+      const nextId = `${base}-r${round + 1}`;
+      const fix: Task = {
+        id: fixId,
+        runId: this.o.runId,
+        title: `Fix: ${task.title} (round ${round})`,
+        brief: `The check "${task.title}" found ${issues} problem(s). Fix them all.\n\nWhat the check was asked to do:\n${task.brief}\n\nThe end of its report:\n${output.slice(-4000)}`,
+        scope: [],
+        acceptance: [],
+        dependsOn: [task.id],
+        assignee: task.loop.fixer,
+        status: "queued",
+        attempts: 0,
+        maxAttempts: task.maxAttempts,
+      };
+      const next: Task = {
+        ...task,
+        id: nextId,
+        dependsOn: [fixId],
+        status: "queued",
+        attempts: 0,
+        round: round + 1,
+        feedback: undefined,
+        previousAssignees: undefined,
+      };
+      try {
+        for (const t of [fix, next]) {
+          this.scheduler.addTask(t);
+          this.o.store.append(this.o.runId, { type: "task.added", runId: this.o.runId, task: t, at: this.now() });
+        }
+        for (const t of this.scheduler.redirectDependents(task.id, nextId, [fixId]))
+          this.o.store.append(this.o.runId, {
+            type: "task.updated",
+            runId: this.o.runId,
+            taskId: t.id,
+            dependsOn: t.dependsOn,
+            at: this.now(),
+          });
+        this.decide(
+          `${task.id} found ${issues} problem(s): ${task.loop.fixer} fixes them (${fixId}), then ${nextId} checks again (round ${round + 1} of ${task.loop.maxRounds}).`,
+        );
+      } catch (err) {
+        this.decide(`Could not start another round after ${task.id}: ${(err as Error).message}`);
+      }
+      return r;
+    };
+  }
+
   /** Wrap the executor with budget checks before and after every attempt. */
   private budgeted(inner: ExecuteTask): ExecuteTask {
     return async (task, ctx) => {
@@ -136,7 +211,7 @@ export class Orchestrator {
       `Starting ${tasks.length} task(s) from ${base.slice(0, 8)} with up to ${this.o.limits.concurrency} in parallel.`,
     );
 
-    const inner = this.budgeted(this.executor());
+    const inner = this.looped(this.budgeted(this.executor()));
     this.scheduler = new Scheduler({
       runId: this.o.runId,
       store: this.o.store,
@@ -284,6 +359,7 @@ export class Orchestrator {
       defaultGates: this.o.defaultGates,
       memory: this.o.memory,
       approvals: this.o.approvals,
+      questions: this.o.questions,
       agentTimeoutMs: this.o.agentTimeoutMs,
       gateTimeoutMs: this.o.gateTimeoutMs,
       now: this.o.now,
@@ -335,7 +411,7 @@ export class Orchestrator {
     this.decide(
       `Resuming the interrupted run: ${restarted.length ? `restarting ${restarted.join(", ")}` : "no task was in progress"}; ${tasks.filter((t) => t.status === "done").length} task(s) already done.`,
     );
-    const inner = this.budgeted(this.executor());
+    const inner = this.looped(this.budgeted(this.executor()));
     const started = new Set(tasks.filter((t) => t.attempts > 0 || t.status === "done").map((t) => t.id));
     this.scheduler = new Scheduler({
       runId: this.o.runId,

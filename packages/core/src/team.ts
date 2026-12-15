@@ -7,6 +7,11 @@ export interface TeamWorker {
   /** Adapter key, e.g. "codex". */
   adapter: string;
   model?: string;
+  /**
+   * "all": the worker may run any command without asking (renders, generators, media
+   * tools). Default: only edits and the task's own check commands.
+   */
+  commands?: "checks" | "all";
 }
 
 /** Who works on a run and how. Stored per project in `orhoai.config.json`. */
@@ -28,6 +33,8 @@ export interface TeamConfig {
   gates: string[];
   /** Attempts per task before it fails. */
   maxAttempts: number;
+  /** Minutes one agent attempt may take before it is stopped (default 20). */
+  taskTimeoutMinutes?: number;
   /**
    * Stop starting new work once the run has cost this much (USD, as the agent CLIs report
    * it; on a subscription this is an estimate). Running tasks are allowed to finish.
@@ -87,11 +94,13 @@ export function normalizeTeam(
         .toLowerCase(),
       adapter: String(w.adapter ?? ""),
       model: w.model?.trim() || undefined,
+      ...(w.commands === "all" ? { commands: "all" as const } : {}),
     })),
     concurrency: input.concurrency ?? DEFAULT_TEAM.concurrency,
     review: input.review ?? DEFAULT_TEAM.review,
     gates: (input.gates ?? []).map((g) => String(g).trim()).filter(Boolean),
     maxAttempts: input.maxAttempts ?? DEFAULT_TEAM.maxAttempts,
+    taskTimeoutMinutes: input.taskTimeoutMinutes || undefined,
     budgetUsd: input.budgetUsd || undefined,
     budgetTokens: input.budgetTokens || undefined,
     approvals: input.approvals ?? true,
@@ -115,6 +124,11 @@ export function normalizeTeam(
     errors.push("concurrency must be between 1 and 16.");
   if (!Number.isInteger(t.maxAttempts) || t.maxAttempts < 1 || t.maxAttempts > 10)
     errors.push("maxAttempts must be between 1 and 10.");
+  if (
+    t.taskTimeoutMinutes !== undefined &&
+    !(Number.isInteger(t.taskTimeoutMinutes) && t.taskTimeoutMinutes >= 1 && t.taskTimeoutMinutes <= 600)
+  )
+    errors.push("taskTimeoutMinutes must be a whole number between 1 and 600.");
   if (t.budgetUsd !== undefined && !(typeof t.budgetUsd === "number" && t.budgetUsd > 0))
     errors.push("budgetUsd must be a positive number.");
   if (t.budgetTokens !== undefined && !(Number.isInteger(t.budgetTokens) && t.budgetTokens > 0))

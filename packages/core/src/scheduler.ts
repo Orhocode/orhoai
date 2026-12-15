@@ -67,6 +67,8 @@ export interface AttemptResult {
   reason?: string;
   /** The attempt did not run (e.g. the budget ran out): cancel the task, no retry. */
   skipped?: boolean;
+  /** Fail now: no retry and no hand-over (e.g. the user said to stop). */
+  final?: boolean;
 }
 
 /**
@@ -167,6 +169,17 @@ export class Scheduler {
     this.wake?.();
   }
 
+  /** Waiting tasks that depend on `from` depend on `to` instead. Returns the tasks changed. */
+  redirectDependents(from: TaskId, to: TaskId, except: TaskId[] = []): Task[] {
+    const changed: Task[] = [];
+    for (const t of this.tasks.values()) {
+      if (t.id === to || except.includes(t.id) || t.status !== "queued" || !t.dependsOn.includes(from)) continue;
+      t.dependsOn = t.dependsOn.map((d) => (d === from ? to : d));
+      changed.push({ ...t });
+    }
+    return changed;
+  }
+
   /** Change the instructions of a task that has not started yet. */
   updateTask(id: TaskId, brief: string): void {
     const t = this.tasks.get(id);
@@ -262,7 +275,7 @@ export class Scheduler {
       return;
     }
     this.failures.set(t.id, reason);
-    if (this.draining) {
+    if (this.draining || result.final) {
       this.setStatus(t, "failed", reason);
       this.cancelDependents(t.id);
       return;

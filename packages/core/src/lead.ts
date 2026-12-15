@@ -74,6 +74,7 @@ export function buildLeadPrompt(
 - Every task needs a complete "brief" (the worker sees only the brief), a "scope" of files or globs, and "acceptance": non-interactive shell commands that exit 0 when the task is done, run from the repository root (use the project's real test, lint or build commands; never commands that wait for input or start servers).
 - Acceptance commands run with the system shell on ${shellNote()}. Write checks that work there; for file checks prefer Node, e.g. \`node -e "process.exit(require('fs').statSync('path').size>0?0:1)"\`.
 - If a task produces files the user wants but that must not be committed (videos, renders, exported images or audio, large binaries), put globs for them in "outputs" (e.g. "renders/intro.mp4" or "out/**/*.mp4"). OrhoAI copies them into the user's folder and leaves them out of the commit. Otherwise "outputs" is empty.
+- A checking task (a critic that inspects a draft, a QA pass) can loop: set "loop" to {"fixer": <worker who fixes>, "maxRounds": n}. If the check reports problems, OrhoAI adds a fix task for that worker and runs the check again, at most n checks; tasks that depend on the check wait for the last round. The check's brief must say where it writes its findings. Otherwise "loop" is null.
 - Assign each task to the worker best suited for it. Task ids are kebab-case.
 - Reply in the user's language.`,
     `## Workers\n${workers}`,

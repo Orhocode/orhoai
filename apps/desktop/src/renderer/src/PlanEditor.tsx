@@ -12,6 +12,8 @@ interface Draft {
   dependsOn: string[];
   assignee: string;
   outputs: string;
+  /** Kept as planned (looping checks are set by the lead). */
+  loop?: { fixer: string; maxRounds: number };
 }
 
 const lines = (s: string) =>
@@ -43,6 +45,7 @@ export function PlanEditor({
       dependsOn: [...x.dependsOn],
       assignee: x.assignee ?? workers[0] ?? "",
       outputs: (x.outputs ?? []).join("\n"),
+      loop: x.loop,
     })),
   );
   const [errors, setErrors] = useState<string[]>([]);
@@ -85,6 +88,7 @@ export function PlanEditor({
         dependsOn: x.dependsOn,
         assignee: x.assignee,
         outputs: lines(x.outputs),
+        loop: x.loop ?? null,
       })),
     });
     setSaving(false);

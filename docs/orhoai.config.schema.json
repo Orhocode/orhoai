@@ -5,9 +5,17 @@
   "description": "The team OrhoAI uses for runs in this repository. Put it in the repository root as orhoai.config.json.",
   "type": "object",
   "properties": {
-    "$schema": { "type": "string" },
-    "lead": { "type": "string", "description": "Agent that plans and reviews, e.g. claude-code or antigravity." },
-    "leadModel": { "type": "string", "description": "Model for the lead; omit for the account's default." },
+    "$schema": {
+      "type": "string"
+    },
+    "lead": {
+      "type": "string",
+      "description": "Agent that plans and reviews, e.g. claude-code or antigravity."
+    },
+    "leadModel": {
+      "type": "string",
+      "description": "Model for the lead; omit for the account's default."
+    },
     "reviewModel": {
       "type": "string",
       "description": "Model for the lead's reviews, hand-over decisions and memory updates (planning keeps leadModel). Omit to use leadModel."
@@ -24,29 +32,59 @@
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
             "description": "Name the lead assigns tasks to."
           },
-          "adapter": { "type": "string", "description": "claude-code, codex, antigravity, opencode or gemini." },
-          "model": { "type": "string" }
+          "adapter": {
+            "type": "string",
+            "description": "claude-code, codex, antigravity, opencode or gemini."
+          },
+          "model": {
+            "type": "string"
+          },
+          "commands": {
+            "enum": ["checks", "all"],
+            "default": "checks",
+            "description": "all: the worker may run any command without asking (renders, media tools). checks: only edits and the task's own checks."
+          }
         },
         "additionalProperties": false
       }
     },
-    "concurrency": { "type": "integer", "minimum": 1, "maximum": 16, "default": 3 },
-    "review": { "type": "boolean", "default": true, "description": "The lead reviews every change." },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16,
+      "default": 3
+    },
+    "review": {
+      "type": "boolean",
+      "default": true,
+      "description": "The lead reviews every change."
+    },
     "gates": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "default": [],
       "description": "Checks every task must pass, e.g. npm run lint."
     },
-    "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 },
+    "maxAttempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3
+    },
     "setup": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Commands run in every new task worktree before the agent starts. Installed node_modules and Python venvs are linked and Dart/Flutter packages resolved automatically."
     },
     "shared": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Folders (git-ignored, inside the repo) every task works in directly, e.g. .tmp/filmler. Never committed; work carries over between tasks and runs."
     },
     "approvals": {
@@ -63,6 +101,13 @@
       "type": "integer",
       "minimum": 1,
       "description": "Stop starting new work once a run has used this many tokens (input + output)."
+    },
+    "taskTimeoutMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 600,
+      "default": 20,
+      "description": "Minutes one agent attempt may take before it is stopped."
     }
   },
   "additionalProperties": false

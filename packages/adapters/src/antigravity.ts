@@ -50,7 +50,8 @@ export const antigravity: AgentAdapter = {
     // `--mode plan` alone is advisory: in testing agy still wrote files. `--sandbox` blocks them.
     if (req.permission === "read-only") args.push("--mode", "plan", "--sandbox");
     if (req.permission === "supervised") args.push("--mode", "accept-edits");
-    if (req.permission === "auto") args.push("--mode", "accept-edits", "--dangerously-skip-permissions");
+    if (req.permission === "auto" || req.permission === "full")
+      args.push("--mode", "accept-edits", "--dangerously-skip-permissions");
     return runCli("agy", args, req.cwd, onOutput, req);
   },
   async ask(req) {

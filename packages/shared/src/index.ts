@@ -8,7 +8,14 @@ export type TaskId = string;
 export type RunId = string;
 
 /** What an agent is allowed to do inside its worktree. */
-export type PermissionLevel = "read-only" | "supervised" | "auto";
+/**
+ * What a worker may do without asking:
+ * - read-only: read and answer, change nothing
+ * - supervised: edit files; commands need permission (only usable interactively)
+ * - auto: edit files and run the task's own check commands
+ * - full: edit files and run any command (renders, generators, installs)
+ */
+export type PermissionLevel = "read-only" | "supervised" | "auto" | "full";
 
 /** Role an agent plays in a run. */
 export type AgentRole = "lead" | "worker" | "reviewer";
@@ -53,6 +60,13 @@ export interface Task {
    * and left out of the commit.
    */
   outputs?: string[];
+  /**
+   * A checking task (e.g. a critic): when it reports problems ("ORHOAI-ISSUES: n"), a fix
+   * task for `fixer` and a new round of this check are added, up to `maxRounds` checks.
+   */
+  loop?: { fixer: AgentId; maxRounds: number };
+  /** Which round of a looping check this is (1 = the planned task). */
+  round?: number;
   dependsOn: TaskId[];
   assignee?: AgentId;
   status: TaskStatus;
@@ -93,7 +107,7 @@ export type OrhoEvent =
   /** The lead added a task while the run was working (the user asked for it). */
   | { type: "task.added"; runId: RunId; task: Task; at: string }
   /** The lead changed a task that has not started yet. */
-  | { type: "task.updated"; runId: RunId; taskId: TaskId; brief: string; at: string }
+  | { type: "task.updated"; runId: RunId; taskId: TaskId; brief?: string; dependsOn?: TaskId[]; at: string }
   /** Output files of a task were delivered to the user's checkout (not committed). */
   | {
       type: "task.outputs";

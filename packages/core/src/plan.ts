@@ -12,6 +12,8 @@ export interface DraftTask {
   assignee: string;
   /** Files to deliver to the user instead of committing (videos, renders); globs. */
   outputs?: string[];
+  /** A checking task that loops: problems found → a fix task for `fixer`, then check again. */
+  loop?: { fixer: string; maxRounds: number } | null;
 }
 
 export interface DraftPlan {
@@ -34,7 +36,7 @@ export const draftPlanSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "title", "brief", "scope", "acceptance", "dependsOn", "assignee", "outputs"],
+        required: ["id", "title", "brief", "scope", "acceptance", "dependsOn", "assignee", "outputs", "loop"],
         properties: {
           id: { type: "string", description: "kebab-case, unique, e.g. add-login-form" },
           title: { type: "string" },
@@ -47,6 +49,19 @@ export const draftPlanSchema = {
           },
           dependsOn: { type: "array", items: { type: "string" } },
           assignee: { type: "string", description: "Worker id" },
+          loop: {
+            description:
+              "Only for checking tasks (e.g. a critic): if it finds problems, OrhoAI adds a fix task for 'fixer' and checks again, up to maxRounds checks. Otherwise null.",
+            anyOf: [
+              { type: "null" },
+              {
+                type: "object",
+                additionalProperties: false,
+                required: ["fixer", "maxRounds"],
+                properties: { fixer: { type: "string" }, maxRounds: { type: "integer", minimum: 1, maximum: 5 } },
+              },
+            ],
+          },
           outputs: {
             type: "array",
             items: { type: "string" },
@@ -81,6 +96,10 @@ export function normalizePlan(
       );
     }
     if (!t.brief?.trim()) errors.push(`Task "${t.id}" has an empty brief.`);
+    if (t.loop && !workerIds.has(t.loop.fixer))
+      errors.push(`Task "${t.id}" loops to fixer "${t.loop.fixer}", which is not a worker.`);
+    if (t.loop && !(Number.isInteger(t.loop.maxRounds) && t.loop.maxRounds >= 1 && t.loop.maxRounds <= 5))
+      errors.push(`Task "${t.id}" loop maxRounds must be 1-5.`);
     for (const o of t.outputs ?? [])
       if (!o.trim() || /^([a-zA-Z]:|[\\/])/.test(o.trim()) || o.split(/[\\/]/).includes(".."))
         errors.push(`Task "${t.id}" output "${o}" must be a path or glob inside the repository.`);
@@ -93,6 +112,7 @@ export function normalizePlan(
     scope: t.scope ?? [],
     acceptance: (t.acceptance ?? []).map((c) => c.trim()).filter(Boolean),
     ...(t.outputs?.length ? { outputs: t.outputs.map((o) => o.trim()).filter(Boolean) } : {}),
+    ...(t.loop ? { loop: { fixer: t.loop.fixer, maxRounds: t.loop.maxRounds } } : {}),
     dependsOn: t.dependsOn ?? [],
     assignee: t.assignee,
     status: "draft",

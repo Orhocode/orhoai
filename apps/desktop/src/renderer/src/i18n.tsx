@@ -86,6 +86,14 @@ const en = {
   "out.open": "Open",
   "out.note": "A file that already existed was kept; the new one sits next to it with an .orhoai-… name.",
   "pe.outputs": "Output files, not committed (videos, renders; one glob per line)",
+  "new.allCommands": "All commands",
+  "new.allCommandsHint":
+    "Let this worker run any command without asking (renders, media tools, generators). It works in its own copy of the repo, but it can write to shared folders and to your machine.",
+  "team.timeout": "Minutes per attempt",
+  "approvals.answerPlaceholder": "Your answer to the agent",
+  "approvals.answer": "Answer and go on",
+  "approvals.stopTask": "Stop the task",
+  "approvals.asks": "{task} asks: {question}",
   "nav.usage": "Usage & limits",
   "usage.title": "Usage & limits",
   "usage.lede":
@@ -322,6 +330,14 @@ const tr: Record<Key, string> = {
   "out.open": "Aç",
   "out.note": "Aynı adda bir dosya zaten varsa korunur; yenisi yanına .orhoai-… adıyla konur.",
   "pe.outputs": "Çıktı dosyaları, commit'lenmez (video, render; her satıra bir desen)",
+  "new.allCommands": "Tüm komutlar",
+  "new.allCommandsHint":
+    "Bu işçi her komutu sormadan çalıştırabilsin (render, medya araçları, üreticiler). Reponun kendi kopyasında çalışır ama paylaşılan klasörlere ve bilgisayarına yazabilir.",
+  "team.timeout": "Deneme başına dakika",
+  "approvals.answerPlaceholder": "Ajana cevabın",
+  "approvals.answer": "Cevapla ve devam et",
+  "approvals.stopTask": "Görevi durdur",
+  "approvals.asks": "{task} soruyor: {question}",
   "nav.usage": "Kullanım ve limitler",
   "usage.title": "Kullanım ve limitler",
   "usage.lede":

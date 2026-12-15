@@ -95,7 +95,8 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
       break;
     case "task.updated": {
       const t = s.tasks[e.taskId];
-      if (t) t.brief = e.brief;
+      if (t && e.brief !== undefined) t.brief = e.brief;
+      if (t && e.dependsOn) t.dependsOn = [...e.dependsOn];
       break;
     }
     case "task.reassigned": {
@@ -119,7 +120,8 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
     case "task.status": {
       const t = s.tasks[e.taskId];
       if (t) {
-        if (e.status === "running" && t.status !== "running") t.attempts += 1;
+        // Going on after a question to the user is the same attempt.
+        if (e.status === "running" && t.status !== "running" && t.status !== "needs-human") t.attempts += 1;
         t.status = e.status;
       }
       if ((s.phase === "approved" || s.phase === "finished") && e.status === "running") s.phase = "running";

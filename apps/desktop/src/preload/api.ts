@@ -119,6 +119,7 @@ export interface OrhoApi {
         dependsOn: string[];
         assignee: string;
         outputs?: string[];
+        loop?: { fixer: string; maxRounds: number } | null;
       }[];
     },
   ): Promise<{ errors: string[] }>;

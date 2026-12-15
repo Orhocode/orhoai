@@ -23,7 +23,7 @@ export const gemini: AgentAdapter = {
     // prompt goes on stdin, which Gemini CLI reads in non-interactive mode.
     const args: string[] = [];
     if (req.model) args.push("--model", req.model);
-    if (req.permission === "auto") args.push("--yolo");
+    if (req.permission === "auto" || req.permission === "full") args.push("--yolo");
     return runCli("gemini", args, req.cwd, onOutput, { ...req, input: req.prompt });
   },
 };

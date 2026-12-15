@@ -111,7 +111,7 @@ export const openCode: AgentAdapter = {
     const args = ["run", "--format", "json", "--dir", req.cwd];
     if (req.model) args.push("--model", req.model);
     if (req.permission === "read-only") args.push("--agent", "plan");
-    if (req.permission === "auto") args.push("--auto");
+    if (req.permission === "auto" || req.permission === "full") args.push("--auto");
     const events = openCodeEvents();
     // The prompt goes on stdin: opencode is an npm .cmd shim on Windows.
     const res = await runCli(

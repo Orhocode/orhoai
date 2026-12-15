@@ -240,6 +240,14 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
                   ))}
                 </select>
                 <ModelSelect agent={w.adapter} value={w.model} onChange={(model) => update(i, { model })} />
+                <label className="worker-cmds" title={t("new.allCommandsHint")}>
+                  <input
+                    type="checkbox"
+                    checked={w.commands === "all"}
+                    onChange={(e) => update(i, { commands: e.target.checked ? "all" : undefined })}
+                  />
+                  {t("new.allCommands")}
+                </label>
                 <button
                   className="icon-btn"
                   disabled={workers.length === 1}
@@ -300,6 +308,17 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
                   placeholder={t("team.noLimit")}
                   value={team.budgetTokens ?? ""}
                   onChange={(e) => patch({ budgetTokens: Math.round(Number(e.target.value)) || undefined })}
+                />
+              </label>
+              <label className="field">
+                <span>{t("team.timeout")}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={600}
+                  placeholder="20"
+                  value={team.taskTimeoutMinutes ?? ""}
+                  onChange={(e) => patch({ taskTimeoutMinutes: Math.round(Number(e.target.value)) || undefined })}
                 />
               </label>
               <label className="field">

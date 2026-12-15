@@ -373,7 +373,7 @@ export class RunManager {
       adapter: w.adapter,
       displayName: w.id[0]!.toUpperCase() + w.id.slice(1),
       role: "worker",
-      permission: "auto",
+      permission: w.commands === "all" ? "full" : "auto",
       model: w.model || undefined,
     }));
   }
@@ -652,7 +652,8 @@ export class RunManager {
       memory: this.memoryFor(cfg),
       budget: { usd: cfg.budgetUsd, tokens: cfg.budgetTokens },
       approvals: cfg.approvals === false ? undefined : { broker: this.approvals },
-      agentTimeoutMs: 20 * 60_000,
+      questions: this.approvals,
+      agentTimeoutMs: (cfg.taskTimeoutMinutes ?? 20) * 60_000,
       review: cfg.review ? this.lead(cfg, true) : undefined,
     });
   }

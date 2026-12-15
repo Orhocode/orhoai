@@ -38,6 +38,8 @@ export interface ExecutorOptions {
   review?: Reviewer;
   /** What OrhoAI remembers about this project; shown to every worker. */
   memory?: string;
+  /** Where a worker's questions to the user wait for an answer (ORHOAI-ASK). Without it they fail the task. */
+  questions?: ApprovalBroker;
   /** Risky changes (new dependencies, deletions, CI, secrets) wait for the user's yes before they are committed. */
   approvals?: { broker: ApprovalBroker; kinds?: RiskKind[] };
   /** Run before each task's own acceptance commands, e.g. ["pnpm typecheck"]. */
@@ -83,6 +85,7 @@ export function buildWorkerPrompt(
   checkCommand?: string,
   memory?: string,
   shared: string[] = [],
+  answers: { question: string; answer: string }[] = [],
 ): string {
   const parts = [
     `You are a worker agent in OrhoAI. Complete this task in the current directory (a git worktree).`,
@@ -99,6 +102,18 @@ export function buildWorkerPrompt(
       : `You are allowed to run them: run them before you finish and fix anything that fails.`;
     parts.push(
       `## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}\n\n${run}`,
+    );
+  }
+  parts.push(
+    `## If you need the user\nIf you cannot go on without the user (a quota or credit ran out, a decision only they can make, a file only they have), stop and end your answer with one line:\n\n    ORHOAI-ASK: <your question>\n\nOrhoAI asks the user and runs you again with the answer; your work so far stays. Do not use it for anything you can decide yourself.`,
+  );
+  if (answers.length)
+    parts.push(
+      `## The user answered your questions\n${answers.map((a) => `- Q: ${a.question}\n  A: ${a.answer || "(no comment: go on)"}`).join("\n")}`,
+    );
+  if (task.loop) {
+    parts.push(
+      `## Report what you found\nThis is a checking task${task.round && task.round > 1 ? ` (round ${task.round}, after fixes)` : ""}. Write your findings where the brief says, then end your answer with one line giving the number of problems that must still be fixed (0 if none):\n\n    ORHOAI-ISSUES: <number>`,
     );
   }
   if (shared.length) {
@@ -189,13 +204,14 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
     const sharedBefore = o.worktrees.shared.length ? snapshot(o.worktrees.repo, o.worktrees.shared) : undefined;
     let res: Awaited<ReturnType<AgentAdapter["run"]>>;
     let limited = false;
+    const answers: { question: string; answer: string }[] = [];
     for (;;) {
       const env = o.accounts?.env(adapter) ?? {};
       const model = profile.model ?? o.accounts?.model(adapter);
       let output = "";
       res = await adapter.run(
         {
-          prompt: buildWorkerPrompt(task, previousFailure, checkCommand, o.memory, o.worktrees.shared),
+          prompt: buildWorkerPrompt(task, previousFailure, checkCommand, o.memory, o.worktrees.shared, answers),
           allowedCommands: checkCommand ? [checkCommand, ...checks] : [],
           cwd: wt.path,
           model,
@@ -209,6 +225,37 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
           emit({ type: "agent.output", taskId: task.id, agentId: profile.id, chunk, at: now() });
         },
       );
+      // The worker stopped to ask the user something: wait for the answer, then run it again.
+      const question = askedQuestion(output + "\n" + (res.summary ?? ""));
+      if (question && !signal.aborted) {
+        if (!o.questions) return { ok: false, final: true, reason: `${task.id} needs the user: ${question}` };
+        emit({ type: "task.status", taskId: task.id, status: "needs-human", reason: question, at: now() });
+        const answer = await o.questions.request(
+          {
+            runId: o.runId,
+            taskId: task.id,
+            action: `${task.id} asks: ${question}`,
+            detail: "Write your answer in the note and approve to let it go on; reject to stop this task.",
+          },
+          signal,
+        );
+        if (signal.aborted) return { ok: false, reason: "Cancelled" };
+        if (!answer.approved)
+          return {
+            ok: false,
+            final: true,
+            reason: `Stopped: you declined ${task.id}'s question (${question})${answer.note ? `: ${answer.note}` : ""}`,
+          };
+        answers.push({ question, answer: answer.note ?? "" });
+        emit({
+          type: "task.status",
+          taskId: task.id,
+          status: "running",
+          reason: "Continuing with your answer",
+          at: now(),
+        });
+        continue;
+      }
       limited = res.exitCode !== 0 && isLimitError(output + (res.summary ?? ""));
       if (signal.aborted || !limited) break;
       // Out of quota mid-task: switch accounts and run the same attempt again.
@@ -389,4 +436,17 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
     }
     return { ok: true };
   };
+}
+
+/** The last "ORHOAI-ASK: …" line a worker printed, if any. */
+export function askedQuestion(output: string): string | undefined {
+  const all = [...output.matchAll(/^\s*ORHOAI-ASK:\s*(.+?)\s*$/gim)];
+  return all.at(-1)?.[1];
+}
+
+/** The last "ORHOAI-ISSUES: n" a checking task printed; undefined if it printed none. */
+export function reportedIssues(output: string): number | undefined {
+  const all = [...output.matchAll(/^\s*ORHOAI-ISSUES:\s*(\d+)\s*$/gim)];
+  const n = all.at(-1)?.[1];
+  return n === undefined ? undefined : Number(n);
 }

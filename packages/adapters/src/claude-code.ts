@@ -171,8 +171,10 @@ export const claudeCode: AgentAdapter = {
     const args = ["-p", "--output-format", "stream-json", "--verbose"];
     if (req.model) args.push("--model", req.model);
     if (req.permission === "read-only") args.push("--permission-mode", "plan");
-    if (req.permission === "auto") args.push("--permission-mode", "acceptEdits");
-    if (req.permission !== "read-only" && req.allowedCommands?.length) {
+    if (req.permission === "auto" || req.permission === "full") args.push("--permission-mode", "acceptEdits");
+    // Full: any shell command (print mode cannot ask). Otherwise only the task's checks.
+    if (req.permission === "full") args.push("--allowedTools", "Bash", "PowerShell");
+    else if (req.permission !== "read-only" && req.allowedCommands?.length) {
       args.push("--allowedTools", ...bashRules(req.allowedCommands));
     }
     // Workers don't need the user's MCP connectors; skipping them saves time and noise.

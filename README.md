@@ -50,12 +50,13 @@ yourself. OrhoAI puts a **lead agent** in charge:
 OrhoAI runs the agent CLIs you already use, signed in with your own accounts and
 subscriptions. It never sees your passwords or API keys.
 
-| Agent                                                 | Lead | Worker | Accounts           | Models                        |
-| ----------------------------------------------------- | :--: | :----: | ------------------ | ----------------------------- |
-| [Claude Code](https://docs.anthropic.com/claude-code) |  ✅  |   ✅   | many, side by side | Opus / Sonnet / Haiku         |
-| [Codex CLI](https://github.com/openai/codex)          |      |   ✅   | many, side by side | from your plan                |
-| [Antigravity CLI](https://antigravity.google) (`agy`) |  ✅  |   ✅   | one per computer   | from your plan (`agy models`) |
-| Gemini CLI                                            |      |   🧪   | one per computer   |                               |
+| Agent                                                 | Lead | Worker | Accounts           | Models                            |
+| ----------------------------------------------------- | :--: | :----: | ------------------ | --------------------------------- |
+| [Claude Code](https://docs.anthropic.com/claude-code) |  ✅  |   ✅   | many, side by side | Opus / Sonnet / Haiku             |
+| [Codex CLI](https://github.com/openai/codex)          |      |   ✅   | many, side by side | from your plan                    |
+| [Antigravity CLI](https://antigravity.google) (`agy`) |  ✅  |   ✅   | one per computer   | from your plan (`agy models`)     |
+| [OpenCode](https://opencode.ai)                       |      |   ✅   | one per computer   | free models, any provider, Ollama |
+| Gemini CLI                                            |      |   🧪   | one per computer   |                                   |
 
 More adapters are welcome: see [#5](https://github.com/Orhocode/orhoai/issues/5). An adapter is one file.
 

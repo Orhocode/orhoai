@@ -20,7 +20,7 @@
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
             "description": "Name the lead assigns tasks to."
           },
-          "adapter": { "type": "string", "description": "claude-code, codex, antigravity or gemini." },
+          "adapter": { "type": "string", "description": "claude-code, codex, antigravity, opencode or gemini." },
           "model": { "type": "string" }
         },
         "additionalProperties": false

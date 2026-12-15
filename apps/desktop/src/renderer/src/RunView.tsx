@@ -543,6 +543,21 @@ function Integration({
         : !ok.ahead
           ? t("apply.upToDate", { branch: ok.branch })
           : undefined;
+  // Nothing to merge: the run changed no code (only shared folders or output files).
+  if (ok && ok.changes === 0 && !applied)
+    return (
+      <div className="integration">
+        <IconCheck />
+        <div>
+          <strong>{t("int.noCode")}</strong>
+          <div className="muted small">{t("int.noCodeNote")}</div>
+        </div>
+        <span className="grow" />
+        <button className="btn ghost small" onClick={() => window.orho.openPath(repo)}>
+          <IconFolder /> {t("int.open")}
+        </button>
+      </div>
+    );
   return (
     <div className="integration">
       <IconBranch />

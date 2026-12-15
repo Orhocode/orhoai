@@ -92,6 +92,8 @@ export interface OrhoApi {
         remote?: string;
         gh: boolean;
         integration: string;
+        /** Commits the run added; 0 = no code changes, nothing to merge. */
+        changes: number;
         error?: undefined;
       }
     | { error: string }

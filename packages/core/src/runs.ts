@@ -196,9 +196,24 @@ export class RunManager {
   }
 
   /** What applying the result would do: current branch, uncommitted changes, remote, gh. */
-  applyStatus(runId: string): ApplyStatus & { integration: string } {
+  applyStatus(runId: string): ApplyStatus & { integration: string; changes: number } {
     const integration = this.integrationOf(runId);
-    return { ...applyStatus(this.config(runId).repo, integration), integration };
+    const repo = this.config(runId).repo;
+    // Commits the run added on top of where it started: 0 = no code changes at all
+    // (e.g. work only in shared folders or output files), so there is nothing to merge.
+    const s = projectRun(runId, this.store.read(runId));
+    let changes = 0;
+    try {
+      changes = Number(
+        execFileSync("git", ["rev-list", "--count", `${s.base ?? "HEAD"}..${integration}`], {
+          cwd: repo,
+          encoding: "utf8",
+        }).trim(),
+      );
+    } catch {
+      changes = 0;
+    }
+    return { ...applyStatus(repo, integration), integration, changes };
   }
 
   /** Merge the run's result into the repository's checked-out branch. */

@@ -108,6 +108,16 @@ export function bashRules(commands: string[]): string[] {
   return [...rules];
 }
 
+/**
+ * Who the lead is, above any project instructions: it answers in the requested JSON and never
+ * carries out the work itself (OrhoAI's workers do, after the user approves the plan).
+ */
+export const LEAD_ROLE =
+  "You are running as OrhoAI's lead agent, not as an interactive assistant. You only read the repository and answer with the requested JSON. Never carry out the work yourself, never start sub-agents, skills or workflows, never write or plan files on disk, and never wait for permission to write: OrhoAI's worker agents do all the work after the user approves the plan you put in the JSON. Project instructions (CLAUDE.md, AGENTS.md, skills) describe how the work must be done: put those requirements into the tasks you plan.";
+
+/** Tools the lead must not use: sub-agents, plan-mode exit, skill runs. */
+export const LEAD_BLOCKED_TOOLS = ["Task", "Agent", "ExitPlanMode", "Skill", "TodoWrite"];
+
 /** Claude Code in headless mode: `claude -p`. Accounts isolated by CLAUDE_CONFIG_DIR. */
 export const claudeCode: AgentAdapter = {
   key: "claude-code",
@@ -195,6 +205,12 @@ export const claudeCode: AgentAdapter = {
       "--permission-mode",
       "plan",
       "--strict-mcp-config",
+      // The project's own instructions and skills load here too (CLAUDE.md, film or deploy
+      // workflows). They must not turn the lead into a worker: it only reads and answers.
+      "--append-system-prompt",
+      LEAD_ROLE,
+      "--disallowedTools",
+      ...LEAD_BLOCKED_TOOLS,
     ];
     if (req.model) args.push("--model", req.model);
     const r = await collect("claude", args, req.cwd, { ...req, input: req.prompt });

@@ -313,7 +313,24 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
                 </select>
               </label>
             </div>
+            <label className="field grow-field">
+              <span>{t("team.shared")}</span>
+              <input
+                type="text"
+                placeholder=".tmp/filmler"
+                value={(team.shared ?? []).join(", ")}
+                onChange={(e) =>
+                  patch({
+                    shared: e.target.value
+                      .split(",")
+                      .map((g) => g.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+            </label>
             <p className="muted small">{t("team.gatesHint")}</p>
+            <p className="muted small">{t("team.sharedHint")}</p>
             <p className="muted small">{t("team.budgetHint")}</p>
             <label className="field check">
               <input

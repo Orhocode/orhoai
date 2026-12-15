@@ -77,9 +77,37 @@ function excludeInGit(worktree: string, paths: string[]) {
   }
 }
 
+/** Is this path ignored by git in the repo? */
+function isIgnored(repo: string, rel: string): boolean {
+  try {
+    execFileSync("git", ["check-ignore", "-q", rel], { cwd: repo, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Link dependency folders and resolve Dart packages in a new worktree. Never throws. */
-export function prepareWorktreeDeps(repo: string, worktree: string): DepsResult {
+export function prepareWorktreeDeps(repo: string, worktree: string, shared: string[] = []): DepsResult {
   const res: DepsResult = { linked: [], pub: [], warnings: [] };
+  // The project's shared work folders: the user's real folder, linked (created if missing).
+  for (const rel of shared) {
+    if (!isIgnored(repo, rel)) {
+      res.warnings.push(`Shared folder ${rel} is not ignored by git, so it is not linked (add it to .gitignore).`);
+      continue;
+    }
+    const src = join(repo, rel);
+    const dest = join(worktree, rel);
+    try {
+      mkdirSync(src, { recursive: true });
+      if (existsSync(dest)) continue;
+      mkdirSync(dirname(dest), { recursive: true });
+      symlinkSync(src, dest, process.platform === "win32" ? "junction" : "dir");
+      res.linked.push(rel);
+    } catch (err) {
+      res.warnings.push(`Could not link shared folder ${rel}: ${(err as Error).message}`);
+    }
+  }
   const dirs = ignoredDirs(repo);
   for (const rel of dirs) {
     const name = rel.split("/").pop()!;

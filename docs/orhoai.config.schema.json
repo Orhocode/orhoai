@@ -44,6 +44,11 @@
       "items": { "type": "string" },
       "description": "Commands run in every new task worktree before the agent starts. Installed node_modules and Python venvs are linked and Dart/Flutter packages resolved automatically."
     },
+    "shared": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Folders (git-ignored, inside the repo) every task works in directly, e.g. .tmp/filmler. Never committed; work carries over between tasks and runs."
+    },
     "approvals": {
       "type": "boolean",
       "default": true,

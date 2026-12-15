@@ -38,6 +38,8 @@ export class WorktreeManager {
     orhoHome = process.env.ORHOAI_HOME ?? join(homedir(), ".orhoai"),
     /** Project setup commands run in every new worktree (orhoai.config.json `setup`). */
     private setup: string[] = [],
+    /** Folders of the user's checkout linked into every worktree (orhoai.config.json `shared`). */
+    readonly shared: string[] = [],
   ) {
     this.repo = realpathSync.native(git(resolve(repo), ["rev-parse", "--show-toplevel"]));
     const id = createHash("sha1").update(this.repo.toLowerCase()).digest("hex").slice(0, 8);
@@ -72,7 +74,7 @@ export class WorktreeManager {
     const branchExists = this.branchExists(branch);
     git(this.repo, branchExists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, baseRef]);
     // A fresh checkout has no installed dependencies: link or resolve them, then run the project's setup.
-    const deps = prepareWorktreeDeps(this.repo, path);
+    const deps = prepareWorktreeDeps(this.repo, path, this.shared);
     const setupError = this.setup.length ? runSetup(path, this.setup) : undefined;
     // Preparing must not leave changes the agent would hand in as its own (flutter pub get
     // regenerates tracked plugin files, for example). The worktree is fresh: revert them.

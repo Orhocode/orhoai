@@ -397,6 +397,7 @@ export class RunManager {
       lead: this.lead(cfg),
       workers: this.profiles(cfg),
       memory: this.memoryFor(cfg),
+      shared: cfg.shared,
       maxAttempts: cfg.maxAttempts,
     });
   }
@@ -642,7 +643,7 @@ export class RunManager {
     return new Orchestrator({
       runId,
       store: this.store,
-      worktrees: new WorktreeManager(cfg.repo, this.home, cfg.setup ?? []),
+      worktrees: new WorktreeManager(cfg.repo, this.home, cfg.setup ?? [], cfg.shared ?? []),
       workers: this.profiles(cfg),
       adapters: this.adapters,
       accounts: this.accounts,

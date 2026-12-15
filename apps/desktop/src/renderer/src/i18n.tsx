@@ -223,6 +223,9 @@ const en = {
   "team.gates": "Checks for every task",
   "team.gatesHint": "Run after each task's own checks, e.g. lint or build. Separate commands with commas.",
   "team.maxAttempts": "Attempts per task",
+  "team.shared": "Shared folders",
+  "team.sharedHint":
+    "Git-ignored folders of this repo that every task works in directly (e.g. a film workspace). Never committed; work carries over between tasks and runs. Separate with commas.",
   "team.budgetUsd": "Budget ($)",
   "team.budgetTokens": "Token limit",
   "team.noLimit": "No limit",
@@ -457,6 +460,9 @@ const tr: Record<Key, string> = {
   "team.gates": "Her görev için kontroller",
   "team.gatesHint": "Her görevin kendi kontrollerinden sonra çalışır, ör. lint ya da build. Komutları virgülle ayır.",
   "team.maxAttempts": "Görev başına deneme",
+  "team.shared": "Paylaşılan klasörler",
+  "team.sharedHint":
+    "Bu reponun git'in görmezden geldiği, her görevin doğrudan içinde çalıştığı klasörler (ör. film çalışma alanı). Commit'lenmez; iş görevden göreve ve çalışmadan çalışmaya taşınır. Virgülle ayır.",
   "team.budgetUsd": "Bütçe ($)",
   "team.budgetTokens": "Token sınırı",
   "team.noLimit": "Sınırsız",

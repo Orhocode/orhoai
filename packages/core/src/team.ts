@@ -42,6 +42,12 @@ export interface TeamConfig {
    */
   setup?: string[];
   /**
+   * Folders of the user's checkout that every task works in directly (linked into its
+   * worktree), e.g. [".tmp/filmler"] for a film workspace kept out of git. Work there is
+   * never committed and carries over from task to task and run to run. Must be ignored by git.
+   */
+  shared?: string[];
+  /**
    * Ask the user before accepting risky changes: new dependencies, deleted files, CI or
    * Docker config, files that usually hold secrets. Default true.
    */
@@ -90,6 +96,7 @@ export function normalizeTeam(
     budgetTokens: input.budgetTokens || undefined,
     approvals: input.approvals ?? true,
     setup: (input.setup ?? []).map((c) => String(c).trim()).filter(Boolean),
+    shared: (input.shared ?? []).map((c) => String(c).trim().replace(/\\/g, "/").replace(/\/+$/, "")).filter(Boolean),
   };
   if (!opts.leadCapable.includes(t.lead))
     errors.push(`"${t.lead}" cannot be the lead. Use one of: ${opts.leadCapable.join(", ")}.`);
@@ -101,6 +108,9 @@ export function normalizeTeam(
     seen.add(w.id);
     if (!opts.adapters.includes(w.adapter)) errors.push(`Worker "${w.id}" uses unknown agent "${w.adapter}".`);
   }
+  for (const s of t.shared ?? [])
+    if (/^([a-zA-Z]:|\/)/.test(s) || s.split("/").includes(".."))
+      errors.push(`Shared folder "${s}" must be a path inside the repository.`);
   if (!Number.isInteger(t.concurrency) || t.concurrency < 1 || t.concurrency > 16)
     errors.push("concurrency must be between 1 and 16.");
   if (!Number.isInteger(t.maxAttempts) || t.maxAttempts < 1 || t.maxAttempts > 10)

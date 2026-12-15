@@ -49,7 +49,13 @@ export function outOfScope(task: Task, changed: string[]): string[] {
 export function buildReviewPrompt(
   task: Task,
   diff: string,
-  extra: { outOfScope: string[]; checks: string[]; maxDiffChars?: number; outputs?: string[] },
+  extra: {
+    outOfScope: string[];
+    checks: string[];
+    maxDiffChars?: number;
+    outputs?: string[];
+    shared?: string[];
+  },
 ): string {
   const max = extra.maxDiffChars ?? 60_000;
   const shown =
@@ -68,11 +74,14 @@ export function buildReviewPrompt(
     extra.outputs?.length
       ? `## Output files (delivered to the user separately, not in the diff, not committed)\n${extra.outputs.map((f) => `- ${f}`).join("\n")}`
       : "",
+    extra.shared?.length
+      ? `## Files changed in the user's shared folders (not in git, not in the diff; you can read them)\n${extra.shared.slice(0, 60).join("\n")}`
+      : "",
     `## Diff\n\`\`\`diff\n${shown || "(no changes)"}\n\`\`\``,
     `## How to review
 - Approve when the change does what the brief asks, stays in scope, and has no obvious bugs, security problems or leftover debug code. The checks already passed; don't re-litigate style.
 - Otherwise request changes with concrete, actionable comments the worker can fix without asking you.
-- An empty diff should be rejected unless the brief truly needed no change, or the task's job was to produce the output files listed above.
+- An empty diff should be rejected unless the brief truly needed no change, or the task's job was to produce the output files or the shared-folder files listed above (then judge those files instead).
 - Write "summary" for the user in the same language as the brief.`,
   ];
   return parts.filter(Boolean).join("\n\n");

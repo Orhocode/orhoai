@@ -35,13 +35,22 @@ export interface PlanningOptions {
   workers: AgentProfile[];
   /** What OrhoAI remembers about this project (Markdown notes). */
   memory?: string;
+  /** Folders every task works in directly (git-ignored), e.g. a film workspace. */
+  shared?: string[];
   maxAttempts?: number;
   timeoutMs?: number;
   now?: () => string;
 }
 
+/** Where acceptance commands run, so the lead writes checks that work there. */
+export function shellNote(platform = process.platform): string {
+  return platform === "win32"
+    ? "Windows (cmd.exe: no test, grep, ls, cat or [ ]; use npm scripts, node -e or PowerShell commands)"
+    : `${platform === "darwin" ? "macOS" : "Linux"} (sh)`;
+}
+
 export function buildLeadPrompt(
-  o: { workers: AgentProfile[]; adapters?: string[]; memory?: string },
+  o: { workers: AgentProfile[]; adapters?: string[]; memory?: string; shared?: string[] },
   messages: { role: string; text: string }[],
   current?: Plan,
   fix?: string[],
@@ -56,15 +65,23 @@ export function buildLeadPrompt(
     `You are the lead agent of OrhoAI. You plan software work with the user, then worker agents carry it out in separate git worktrees while you supervise.`,
     `## How to plan
 - You can read the repository in the current directory (read-only). Look at its structure, package scripts and tests before planning.
-- If the goal is unclear or a decision belongs to the user, ask short, concrete questions in "reply" and set "plan" to null.
+- You never do the work yourself and cannot write files: OrhoAI's workers do everything, each in its own git worktree, after the user approves your plan. Do not start sub-agents, skills or workflows, and do not ask the user for write permission.
+- This also holds for creative or multi-step work (videos, documents, research, design): turn it into worker tasks. Project instructions and skills (CLAUDE.md, AGENTS.md, skills) describe how the work must be done: write those requirements into the briefs.
+- If the goal is unclear or a decision belongs to the user, ask short, concrete questions in "reply" and set "plan" to null. If the user asked you only to explain an approach first, explain it in "reply" (plan null is fine).
+- As soon as the user approves or says to start ("onay", "başla", "go ahead", "approved"), set "plan": the work starts only when there is a plan and the user presses Approve.
 - When the goal is clear, set "plan" and summarise it in "reply". The user approves or asks for changes.
 - Split the work into small tasks a single agent can finish. Prefer independent tasks so workers run in parallel, but a task that tests, imports or builds on another task's code MUST list that task in dependsOn: it starts from that task's result. (Tests written in parallel with the code they test would have nothing to run against.)
 - Every task needs a complete "brief" (the worker sees only the brief), a "scope" of files or globs, and "acceptance": non-interactive shell commands that exit 0 when the task is done, run from the repository root (use the project's real test, lint or build commands; never commands that wait for input or start servers).
+- Acceptance commands run with the system shell on ${shellNote()}. Write checks that work there; for file checks prefer Node, e.g. \`node -e "process.exit(require('fs').statSync('path').size>0?0:1)"\`.
 - If a task produces files the user wants but that must not be committed (videos, renders, exported images or audio, large binaries), put globs for them in "outputs" (e.g. "renders/intro.mp4" or "out/**/*.mp4"). OrhoAI copies them into the user's folder and leaves them out of the commit. Otherwise "outputs" is empty.
 - Assign each task to the worker best suited for it. Task ids are kebab-case.
 - Reply in the user's language.`,
     `## Workers\n${workers}`,
   ];
+  if (o.shared?.length)
+    parts.push(
+      `## Shared folders\nEvery task works directly in these folders of the user's checkout (git-ignored, never committed, kept between tasks and runs): ${o.shared.map((s) => `\`${s}\``).join(", ")}. Plan work that belongs there (drafts, media workspaces, notes) in these folders; acceptance commands can check files there. Tasks that only change files there are fine.`,
+    );
   const mem = memorySection(o.memory);
   if (mem) parts.push(mem);
   if (current)
@@ -129,7 +146,7 @@ export class PlanningSession {
     for (let attempt = 0; attempt < 2; attempt++) {
       const state = projectRun(this.o.runId, this.o.store.read(this.o.runId));
       const prompt = buildLeadPrompt(
-        { workers: this.o.workers, memory: this.o.memory },
+        { workers: this.o.workers, memory: this.o.memory, shared: this.o.shared },
         state.messages,
         state.plan,
         fix,

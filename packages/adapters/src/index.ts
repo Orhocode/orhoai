@@ -1,6 +1,13 @@
 import type { AgentAdapter } from "./types.js";
 import { antigravity } from "./antigravity.js";
-import { bashRules, claudeCode, claudeStreamEvents, claudeUsage } from "./claude-code.js";
+import {
+  LEAD_BLOCKED_TOOLS,
+  LEAD_ROLE,
+  bashRules,
+  claudeCode,
+  claudeStreamEvents,
+  claudeUsage,
+} from "./claude-code.js";
 import { codex } from "./codex.js";
 import { gemini } from "./gemini.js";
 import { openCode, openCodeEvents } from "./opencode.js";
@@ -18,7 +25,19 @@ export {
   saveClaudeQuota,
   windowLabel,
 } from "./quota.js";
-export { antigravity, bashRules, claudeCode, claudeStreamEvents, claudeUsage, codex, gemini, openCode, openCodeEvents };
+export {
+  LEAD_BLOCKED_TOOLS,
+  LEAD_ROLE,
+  antigravity,
+  bashRules,
+  claudeCode,
+  claudeStreamEvents,
+  claudeUsage,
+  codex,
+  gemini,
+  openCode,
+  openCodeEvents,
+};
 
 /** Built-in adapters. Third-party adapters register through the plugin system (Phase 3). */
 export const builtinAdapters: AgentAdapter[] = [claudeCode, codex, antigravity, openCode, gemini];

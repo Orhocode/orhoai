@@ -16,7 +16,7 @@ import {
 } from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
 import { memorySection } from "./memory.js";
-import { deliverOutputs, holdOutputs } from "./outputs.js";
+import { deliverOutputs, holdOutputs, snapshot, snapshotChanges } from "./outputs.js";
 import { AccountFailover, isLimitError, quotaExhausted, withAccountFailover } from "./failover.js";
 import type { ApprovalBroker } from "./approvals.js";
 import { assessRisk, type RiskKind } from "./risk.js";
@@ -82,6 +82,7 @@ export function buildWorkerPrompt(
   previousFailure?: string,
   checkCommand?: string,
   memory?: string,
+  shared: string[] = [],
 ): string {
   const parts = [
     `You are a worker agent in OrhoAI. Complete this task in the current directory (a git worktree).`,
@@ -98,6 +99,11 @@ export function buildWorkerPrompt(
       : `You are allowed to run them: run them before you finish and fix anything that fails.`;
     parts.push(
       `## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}\n\n${run}`,
+    );
+  }
+  if (shared.length) {
+    parts.push(
+      `## Shared folders\nThese folders are the user's own working folders, linked into this worktree: ${shared.map((s) => `\`${s}\``).join(", ")}. Work there directly when the task is about their contents; what you write there stays (it is not committed and carries over to later tasks). Do not delete anything there you did not create in this task.`,
     );
   }
   if (task.outputs?.length) {
@@ -179,6 +185,8 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       }
     }
 
+    // Work in shared folders is not in git: remember their state to see what the task changed.
+    const sharedBefore = o.worktrees.shared.length ? snapshot(o.worktrees.repo, o.worktrees.shared) : undefined;
     let res: Awaited<ReturnType<AgentAdapter["run"]>>;
     let limited = false;
     for (;;) {
@@ -187,7 +195,7 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       let output = "";
       res = await adapter.run(
         {
-          prompt: buildWorkerPrompt(task, previousFailure, checkCommand, o.memory),
+          prompt: buildWorkerPrompt(task, previousFailure, checkCommand, o.memory, o.worktrees.shared),
           allowedCommands: checkCommand ? [checkCommand, ...checks] : [],
           cwd: wt.path,
           model,
@@ -255,6 +263,17 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       if (!gate.ok) return { ok: false, reason: describeGateFailure(gate) };
     }
 
+    const sharedChanges = sharedBefore
+      ? snapshotChanges(sharedBefore, snapshot(o.worktrees.repo, o.worktrees.shared))
+      : [];
+    if (sharedChanges.length)
+      emit({
+        type: "lead.decision",
+        runId: o.runId,
+        message: `${task.id} changed ${sharedChanges.length} file(s) in shared folders:\n${sharedChanges.slice(0, 30).join("\n")}${sharedChanges.length > 30 ? "\n…" : ""}`,
+        at: now(),
+      });
+
     // Output files (videos, renders) go to a holding folder: not reviewed as code, never committed.
     const holding = join(o.worktrees.root, "_outputs", o.runId, task.id);
     let held: string[] = [];
@@ -283,6 +302,7 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
                 outOfScope: outOfScope(task, changed),
                 checks: gates,
                 outputs: held,
+                shared: sharedChanges,
               }),
               cwd: wt.path,
               schema: reviewSchema,

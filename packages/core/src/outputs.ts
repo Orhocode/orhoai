@@ -112,3 +112,38 @@ export function deliverOutputs(
   rmSync(holding, { recursive: true, force: true });
   return out;
 }
+
+/** Files under these folders with their size and modification time, to see what a task changed. */
+export function snapshot(root: string, folders: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (dir: string) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (SKIP.has(e.name)) continue;
+      const abs = join(dir, e.name);
+      if (e.isDirectory()) walk(abs);
+      else if (e.isFile()) {
+        const st = statSync(abs);
+        out.set(relative(root, abs).replace(/\\/g, "/"), `${st.size}:${st.mtimeMs}`);
+      }
+    }
+  };
+  for (const f of folders) walk(join(root, f));
+  return out;
+}
+
+/** What changed between two snapshots: "+ new", "~ changed", "- removed" lines, sorted. */
+export function snapshotChanges(before: Map<string, string>, after: Map<string, string>): string[] {
+  const lines: string[] = [];
+  for (const [p, v] of after) {
+    if (!before.has(p)) lines.push(`+ ${p}`);
+    else if (before.get(p) !== v) lines.push(`~ ${p}`);
+  }
+  for (const p of before.keys()) if (!after.has(p)) lines.push(`- ${p}`);
+  return lines.sort((a, b) => a.slice(2).localeCompare(b.slice(2)));
+}

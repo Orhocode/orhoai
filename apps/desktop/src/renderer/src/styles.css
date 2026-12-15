@@ -1680,3 +1680,24 @@ input[type="number"] {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Output files */
+.outputs {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.output-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.output-row code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

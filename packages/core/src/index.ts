@@ -21,6 +21,7 @@ export * from "./gates.js";
 export * from "./lead.js";
 export * from "./memory.js";
 export * from "./orchestrator.js";
+export * from "./outputs.js";
 export * from "./plan.js";
 export * from "./reassign.js";
 export * from "./review.js";

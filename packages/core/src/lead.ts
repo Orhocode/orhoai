@@ -60,6 +60,7 @@ export function buildLeadPrompt(
 - When the goal is clear, set "plan" and summarise it in "reply". The user approves or asks for changes.
 - Split the work into small tasks a single agent can finish. Prefer independent tasks so workers run in parallel, but a task that tests, imports or builds on another task's code MUST list that task in dependsOn: it starts from that task's result. (Tests written in parallel with the code they test would have nothing to run against.)
 - Every task needs a complete "brief" (the worker sees only the brief), a "scope" of files or globs, and "acceptance": non-interactive shell commands that exit 0 when the task is done, run from the repository root (use the project's real test, lint or build commands; never commands that wait for input or start servers).
+- If a task produces files the user wants but that must not be committed (videos, renders, exported images or audio, large binaries), put globs for them in "outputs" (e.g. "renders/intro.mp4" or "out/**/*.mp4"). OrhoAI copies them into the user's folder and leaves them out of the commit. Otherwise "outputs" is empty.
 - Assign each task to the worker best suited for it. Task ids are kebab-case.
 - Reply in the user's language.`,
     `## Workers\n${workers}`,

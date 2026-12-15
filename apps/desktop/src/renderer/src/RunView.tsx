@@ -434,6 +434,7 @@ function Inspector({
         </div>
         <span className={`status ${task.status}`}>{t(`status.${task.status}`)}</span>
       </div>
+      {state.outputs[task.id]?.length ? <Outputs files={state.outputs[task.id]!} /> : null}
       <div className="tabs">
         <button className={tab === "output" ? "on" : ""} onClick={() => setTab("output")}>
           {t("insp.output")}
@@ -718,6 +719,31 @@ function Interrupted({ runId, state, busy }: { runId: string; state: RunState; b
       >
         {t("resume.go")}
       </button>
+    </div>
+  );
+}
+
+/** Files the task delivered to the user's folder instead of committing them. */
+function Outputs({ files }: { files: { path: string; dest: string; bytes: number }[] }) {
+  const { t } = useI18n();
+  const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+  const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, "");
+  return (
+    <div className="outputs">
+      <div className="side-label">{t("out.title")}</div>
+      {files.map((f) => (
+        <div key={f.dest} className="output-row">
+          <code title={f.dest}>{f.dest.split(/[\\/]/).slice(-2).join("/")}</code>
+          <span className="muted small">{size(f.bytes)}</span>
+          <button className="btn ghost small" onClick={() => window.orho.openPath(f.dest)}>
+            {t("out.open")}
+          </button>
+          <button className="btn ghost small" onClick={() => window.orho.openPath(folderOf(f.dest))}>
+            <IconFolder />
+          </button>
+        </div>
+      ))}
+      <div className="muted small">{t("out.note")}</div>
     </div>
   );
 }

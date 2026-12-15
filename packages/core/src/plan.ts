@@ -10,6 +10,8 @@ export interface DraftTask {
   acceptance: string[];
   dependsOn: string[];
   assignee: string;
+  /** Files to deliver to the user instead of committing (videos, renders); globs. */
+  outputs?: string[];
 }
 
 export interface DraftPlan {
@@ -32,7 +34,7 @@ export const draftPlanSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "title", "brief", "scope", "acceptance", "dependsOn", "assignee"],
+        required: ["id", "title", "brief", "scope", "acceptance", "dependsOn", "assignee", "outputs"],
         properties: {
           id: { type: "string", description: "kebab-case, unique, e.g. add-login-form" },
           title: { type: "string" },
@@ -45,6 +47,12 @@ export const draftPlanSchema = {
           },
           dependsOn: { type: "array", items: { type: "string" } },
           assignee: { type: "string", description: "Worker id" },
+          outputs: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Globs of files this task produces that must NOT be committed (videos, renders, exports, large binaries); usually empty",
+          },
         },
       },
     },
@@ -73,6 +81,9 @@ export function normalizePlan(
       );
     }
     if (!t.brief?.trim()) errors.push(`Task "${t.id}" has an empty brief.`);
+    for (const o of t.outputs ?? [])
+      if (!o.trim() || /^([a-zA-Z]:|[\\/])/.test(o.trim()) || o.split(/[\\/]/).includes(".."))
+        errors.push(`Task "${t.id}" output "${o}" must be a path or glob inside the repository.`);
   }
   const tasks: Task[] = (draft.tasks ?? []).map((t) => ({
     id: t.id,
@@ -81,6 +92,7 @@ export function normalizePlan(
     brief: t.brief.trim(),
     scope: t.scope ?? [],
     acceptance: (t.acceptance ?? []).map((c) => c.trim()).filter(Boolean),
+    ...(t.outputs?.length ? { outputs: t.outputs.map((o) => o.trim()).filter(Boolean) } : {}),
     dependsOn: t.dependsOn ?? [],
     assignee: t.assignee,
     status: "draft",

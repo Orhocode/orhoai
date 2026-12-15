@@ -11,6 +11,7 @@ interface Draft {
   acceptance: string;
   dependsOn: string[];
   assignee: string;
+  outputs: string;
 }
 
 const lines = (s: string) =>
@@ -41,6 +42,7 @@ export function PlanEditor({
       acceptance: x.acceptance.join("\n"),
       dependsOn: [...x.dependsOn],
       assignee: x.assignee ?? workers[0] ?? "",
+      outputs: (x.outputs ?? []).join("\n"),
     })),
   );
   const [errors, setErrors] = useState<string[]>([]);
@@ -58,7 +60,16 @@ export function PlanEditor({
       while (ts.some((x) => x.id === `task-${n}`)) n++;
       return [
         ...ts,
-        { id: `task-${n}`, title: "", brief: "", scope: "", acceptance: "", dependsOn: [], assignee: workers[0] ?? "" },
+        {
+          id: `task-${n}`,
+          title: "",
+          brief: "",
+          scope: "",
+          acceptance: "",
+          dependsOn: [],
+          assignee: workers[0] ?? "",
+          outputs: "",
+        },
       ];
     });
   const save = async () => {
@@ -73,6 +84,7 @@ export function PlanEditor({
         acceptance: lines(x.acceptance),
         dependsOn: x.dependsOn,
         assignee: x.assignee,
+        outputs: lines(x.outputs),
       })),
     });
     setSaving(false);
@@ -149,6 +161,15 @@ export function PlanEditor({
               />
             </label>
           </div>
+          <label className="field">
+            <span>{t("pe.outputs")}</span>
+            <textarea
+              rows={1}
+              placeholder="renders/*.mp4"
+              value={x.outputs}
+              onChange={(e) => patch(i, { outputs: e.target.value })}
+            />
+          </label>
           {tasks.length > 1 && (
             <div className="pe-deps">
               <span className="muted small">{t("pe.after")}</span>

@@ -34,6 +34,8 @@ export interface RunState {
   usage: Record<AgentId, AgentUsage>;
   /** Commit the run started from. */
   base?: string;
+  /** Output files delivered to the user's checkout, per task. */
+  outputs: Record<string, { path: string; dest: string; bytes: number }[]>;
   /** How the user took the result, newest last. */
   applied: { kind: "merge" | "pr"; ref: string; branch: string; at: string }[];
   totalCostUsd: number;
@@ -53,6 +55,7 @@ export function emptyRun(runId: string): RunState {
     approvals: [],
     usage: {},
     applied: [],
+    outputs: {},
     totalCostUsd: 0,
     lastSeq: 0,
   };
@@ -81,6 +84,9 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
       break;
     case "run.started":
       s.base = e.base;
+      break;
+    case "task.outputs":
+      s.outputs[e.taskId] = e.files;
       break;
     case "task.added":
       s.tasks[e.task.id] = { ...e.task };

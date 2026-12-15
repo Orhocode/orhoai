@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { AgentAdapter } from "@orhoai/adapters";
 import type { AgentProfile, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
@@ -16,6 +16,7 @@ import {
 } from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
 import { memorySection } from "./memory.js";
+import { deliverOutputs, holdOutputs } from "./outputs.js";
 import { AccountFailover, isLimitError, quotaExhausted, withAccountFailover } from "./failover.js";
 import type { ApprovalBroker } from "./approvals.js";
 import { assessRisk, type RiskKind } from "./risk.js";
@@ -97,6 +98,11 @@ export function buildWorkerPrompt(
       : `You are allowed to run them: run them before you finish and fix anything that fails.`;
     parts.push(
       `## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}\n\n${run}`,
+    );
+  }
+  if (task.outputs?.length) {
+    parts.push(
+      `## Output files\nSave the files this task produces at paths matching:\n${task.outputs.map((o) => `- \`${o}\``).join("\n")}\nOrhoAI delivers them to the user's folder and leaves them out of the commit: do not add them to git or .gitignore.`,
     );
   }
   if (task.feedback?.length) {
@@ -249,6 +255,18 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       if (!gate.ok) return { ok: false, reason: describeGateFailure(gate) };
     }
 
+    // Output files (videos, renders) go to a holding folder: not reviewed as code, never committed.
+    const holding = join(o.worktrees.root, "_outputs", o.runId, task.id);
+    let held: string[] = [];
+    if (task.outputs?.length) {
+      held = holdOutputs(wt.path, task.outputs, holding);
+      if (!held.length)
+        return {
+          ok: false,
+          reason: `The task did not produce its output files (${task.outputs.join(", ")}). Save them at those paths.`,
+        };
+    }
+
     if (o.review) {
       const changed = changedFiles(wt.path);
       const diff = o.worktrees.diff(wt, "HEAD");
@@ -261,7 +279,11 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
           o.failover === false ? undefined : review.accounts,
           (env) =>
             review.adapter.ask!<ReviewVerdict>({
-              prompt: buildReviewPrompt(task, diff, { outOfScope: outOfScope(task, changed), checks: gates }),
+              prompt: buildReviewPrompt(task, diff, {
+                outOfScope: outOfScope(task, changed),
+                checks: gates,
+                outputs: held,
+              }),
               cwd: wt.path,
               schema: reviewSchema,
               model: review.model,
@@ -334,6 +356,17 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       `${task.title}\n\nOrhoAI run ${o.runId}, task ${task.id}, attempt ${attempt}`,
       `OrhoAI ${profile.displayName} <orhoai@localhost>`,
     );
+    if (held.length) {
+      const files = deliverOutputs(holding, held, o.worktrees.repo, o.runId.slice(-4));
+      emit({ type: "task.outputs", runId: o.runId, taskId: task.id, files, at: now() });
+      const mb = (files.reduce((n, f) => n + f.bytes, 0) / 1e6).toFixed(1);
+      emit({
+        type: "lead.decision",
+        runId: o.runId,
+        message: `Delivered ${files.length} output file(s) of ${task.id} (${mb} MB) to ${o.worktrees.repo}, not committed: ${files.map((f) => relative(o.worktrees.repo, f.dest).replace(/\\/g, "/")).join(", ")}`,
+        at: now(),
+      });
+    }
     return { ok: true };
   };
 }

@@ -118,6 +118,7 @@ export interface OrhoApi {
         acceptance: string[];
         dependsOn: string[];
         assignee: string;
+        outputs?: string[];
       }[];
     },
   ): Promise<{ errors: string[] }>;

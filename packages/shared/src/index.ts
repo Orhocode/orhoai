@@ -47,6 +47,12 @@ export interface Task {
   scope: string[];
   /** Commands that must pass, e.g. ["pnpm test"]. */
   acceptance: string[];
+  /**
+   * Files the task produces that must not be committed (videos, renders, exports): globs
+   * relative to the repo. When the task passes they are copied into the user's own checkout
+   * and left out of the commit.
+   */
+  outputs?: string[];
   dependsOn: TaskId[];
   assignee?: AgentId;
   status: TaskStatus;
@@ -88,6 +94,14 @@ export type OrhoEvent =
   | { type: "task.added"; runId: RunId; task: Task; at: string }
   /** The lead changed a task that has not started yet. */
   | { type: "task.updated"; runId: RunId; taskId: TaskId; brief: string; at: string }
+  /** Output files of a task were delivered to the user's checkout (not committed). */
+  | {
+      type: "task.outputs";
+      runId: RunId;
+      taskId: TaskId;
+      files: { path: string; dest: string; bytes: number }[];
+      at: string;
+    }
   /** A task that failed all its attempts is handed to another worker. */
   | {
       type: "task.reassigned";

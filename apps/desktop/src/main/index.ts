@@ -250,7 +250,10 @@ ipcMain.handle("repo:pick", async () => {
   const error = runs.validateRepo(path);
   return error ? { error } : { path };
 });
-ipcMain.handle("shell:open", (_e, path: string) => shell.openPath(path));
+ipcMain.handle("shell:open", (_e, path: string) =>
+  // Web links (e.g. a pull request) go to the browser; files and folders to their app.
+  /^https:\/\//.test(path) ? shell.openExternal(path) : shell.openPath(path),
+);
 ipcMain.handle("clipboard:write", (_e, text: string) => clipboard.writeText(text));
 
 app.whenReady().then(() => {

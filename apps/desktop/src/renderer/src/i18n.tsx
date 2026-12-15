@@ -82,6 +82,10 @@ const en = {
   "pe.cancel": "Cancel",
   "pe.save": "Save plan",
   "chat.steer": "Write to the lead: add a task, change one that has not started, or stop one…",
+  "out.title": "Output files (in your folder, not committed)",
+  "out.open": "Open",
+  "out.note": "A file that already existed was kept; the new one sits next to it with an .orhoai-… name.",
+  "pe.outputs": "Output files, not committed (videos, renders; one glob per line)",
   "nav.usage": "Usage & limits",
   "usage.title": "Usage & limits",
   "usage.lede":
@@ -311,6 +315,10 @@ const tr: Record<Key, string> = {
   "pe.cancel": "Vazgeç",
   "pe.save": "Planı kaydet",
   "chat.steer": "Şefe yaz: görev ekle, başlamamış bir görevi değiştir ya da durdur…",
+  "out.title": "Çıktı dosyaları (klasöründe, commit'lenmedi)",
+  "out.open": "Aç",
+  "out.note": "Aynı adda bir dosya zaten varsa korunur; yenisi yanına .orhoai-… adıyla konur.",
+  "pe.outputs": "Çıktı dosyaları, commit'lenmez (video, render; her satıra bir desen)",
   "nav.usage": "Kullanım ve limitler",
   "usage.title": "Kullanım ve limitler",
   "usage.lede":

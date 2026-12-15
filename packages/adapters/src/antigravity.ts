@@ -1,5 +1,6 @@
 import type { AgentAdapter } from "./types.js";
 import { capture, cliVersion, collect, lastJson, runCli } from "./cli.js";
+import { parseAgyUsage } from "./quota.js";
 
 /**
  * Google Antigravity CLI (`agy`) in print mode: `agy -p`.
@@ -26,6 +27,10 @@ export const antigravity: AgentAdapter = {
       .map((l) => l.split("\t"))
       .filter((p) => p.length >= 2 && /^[\w.-]+$/.test(p[0]!.trim()))
       .map(([id, label]) => ({ id: id!.trim(), label: label!.trim() }));
+  },
+  async quota(env) {
+    const r = await capture("agy", ["usage"], env);
+    return r.code === 0 ? parseAgyUsage(r.out) : undefined;
   },
   async authStatus(env) {
     // `agy usage` prints quota rows only when signed in.

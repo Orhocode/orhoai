@@ -22,5 +22,6 @@ export * from "./runs.js";
 export * from "./projection.js";
 export * from "./scheduler.js";
 export * from "./team.js";
+export * from "./usage.js";
 export * from "./worktree-guard.js";
 export * from "./worktrees.js";

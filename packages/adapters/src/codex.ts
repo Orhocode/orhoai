@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AgentAdapter, ModelOption } from "./types.js";
 import { capture, cliVersion, runCli } from "./cli.js";
+import { readCodexQuota } from "./quota.js";
 
 /** OpenAI Codex CLI in non-interactive mode: `codex exec`. Accounts isolated by CODEX_HOME. */
 export const codex: AgentAdapter = {
@@ -18,6 +19,9 @@ export const codex: AgentAdapter = {
   async detect() {
     const version = await cliVersion("codex");
     return { installed: !!version, version };
+  },
+  async quota(env) {
+    return readCodexQuota(env?.CODEX_HOME ?? process.env.CODEX_HOME ?? join(homedir(), ".codex"));
   },
   async models(env) {
     // Codex caches the account's model catalog in CODEX_HOME/models_cache.json;

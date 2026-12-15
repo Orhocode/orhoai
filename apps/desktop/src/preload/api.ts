@@ -3,9 +3,9 @@ import type { StoredEvent } from "@orhoai/core/projection";
 
 export type { StoredEvent };
 
-import type { NewRunInput, RunConfig, RunSummary, TeamConfig, TeamWorker } from "@orhoai/core";
+import type { AgentLimits, NewRunInput, RunConfig, RunSummary, TeamConfig, TeamWorker } from "@orhoai/core";
 
-export type { NewRunInput, RunConfig, RunSummary, TeamConfig, TeamWorker };
+export type { AgentLimits, NewRunInput, RunConfig, RunSummary, TeamConfig, TeamWorker };
 
 export interface TeamForRepo {
   team: TeamConfig;
@@ -69,6 +69,8 @@ export interface OrhoApi {
   /** Live events for every run. Returns an unsubscribe function. */
   onEvent(listener: (e: StoredEvent) => void): () => void;
   onBusy(listener: (runId: string, busy: boolean) => void): () => void;
+  /** OrhoAI's own usage per agent CLI, plus each CLI's limits for its active account. */
+  limits(): Promise<AgentLimits[]>;
   // Agents and accounts
   listAgents(): Promise<AgentView[]>;
   authStatus(agent: string, accountId: string): Promise<AuthStatusView>;

@@ -26,6 +26,7 @@ const api: OrhoApi = {
     ipcRenderer.on("run:busy", h);
     return () => ipcRenderer.removeListener("run:busy", h);
   },
+  limits: () => ipcRenderer.invoke("usage:limits"),
   listAgents: () => ipcRenderer.invoke("agents:list"),
   authStatus: (agent, accountId) => ipcRenderer.invoke("accounts:status", agent, accountId),
   addAccount: (agent, label, model) => ipcRenderer.invoke("accounts:add", agent, label, model),

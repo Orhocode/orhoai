@@ -18,6 +18,7 @@ const base = (d: string) => (p: SVGProps<SVGSVGElement>) => (
 
 export const IconPlus = base("M12 5v14M5 12h14");
 export const IconAgents = base("M16 11a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0");
+export const IconGauge = base("M4 18a8 8 0 1 1 16 0M12 18l4-6");
 export const IconSend = base("M5 12h13M12 5l7 7-7 7");
 export const IconCheck = base("M5 13l4 4L19 7");
 export const IconStop = base("M7 7h10v10H7z");

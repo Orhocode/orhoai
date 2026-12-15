@@ -41,6 +41,24 @@ export interface AuthStatus {
   detail?: string;
 }
 
+/** One usage limit of the signed-in account, as the CLI reports it. */
+export interface QuotaWindow {
+  /** e.g. "5 hours", "Weekly", "Gemini models · weekly". */
+  label: string;
+  /** 0-100. */
+  usedPercent: number;
+  /** ISO time the window resets, when known. */
+  resetsAt?: string;
+}
+
+export interface QuotaReport {
+  windows: QuotaWindow[];
+  /** Plan name, when the CLI reports it (e.g. "free"). */
+  plan?: string;
+  /** When the CLI last observed these numbers (Codex only learns them during a run). */
+  observedAt?: string;
+}
+
 /** A read-only question whose answer must match a JSON schema (used by the lead agent). */
 export interface AgentAskRequest {
   prompt: string;
@@ -88,6 +106,8 @@ export interface AgentAdapter {
   models(env?: Record<string, string>): Promise<ModelOption[]>;
   /** Is an account signed in for this environment? */
   authStatus(env?: Record<string, string>): Promise<AuthStatus>;
+  /** Usage limits of the signed-in account, if the CLI exposes them. */
+  quota?(env?: Record<string, string>): Promise<QuotaReport | undefined>;
   /** Run one headless turn. Output chunks are streamed through onOutput. */
   run(req: AgentRunRequest, onOutput: (chunk: string) => void): Promise<AgentRunResult>;
   /**

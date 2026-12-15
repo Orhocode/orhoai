@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
+import { builtinAdapters, type AgentAdapter, type QuotaReport } from "@orhoai/adapters";
 import type { AgentProfile } from "@orhoai/shared";
 import { AccountStore } from "./accounts.js";
 import { FileEventStore, type StoredEvent } from "./event-store.js";
@@ -10,7 +10,20 @@ import { PlanningSession } from "./lead.js";
 import { Orchestrator } from "./orchestrator.js";
 import { projectRun } from "./projection.js";
 import { DEFAULT_TEAM, normalizeTeam, readProjectConfig, type TeamConfig } from "./team.js";
+import { emptyAdapterUsage, summarizeUsage, type AdapterUsage } from "./usage.js";
 import { WorktreeManager } from "./worktrees.js";
+
+export interface AgentLimits {
+  adapter: string;
+  displayName: string;
+  /** Label of the active account. */
+  account: string;
+  /** Limits as the CLI reports them; undefined if it has no way to tell. */
+  quota?: QuotaReport;
+  /** True if the CLI can report limits at all. */
+  quotaSupported: boolean;
+  usage: AdapterUsage;
+}
 
 export interface RunSummary {
   runId: string;
@@ -131,6 +144,46 @@ export class RunManager {
       failed: tasks.some((t) => t.status === "failed"),
       costUsd: s.totalCostUsd,
     };
+  }
+
+  /** What OrhoAI spent per agent CLI, from all run logs. */
+  usage(now = new Date()): AdapterUsage[] {
+    const runs = this.store
+      .runs()
+      .filter((id) => this.exists(id))
+      .map((id) => {
+        const cfg = this.config(id);
+        return {
+          lead: cfg.lead,
+          workers: Object.fromEntries(cfg.workers.map((w) => [w.id, w.adapter])),
+          events: this.store.read(id),
+        };
+      });
+    return summarizeUsage(runs, now);
+  }
+
+  /** Usage plus each CLI's own limits for its active account. */
+  async limits(now = new Date()): Promise<AgentLimits[]> {
+    const usage = this.usage(now);
+    return Promise.all(
+      this.adapters.map(async (a) => {
+        const id = this.accounts.activeId(a.key);
+        let quota: QuotaReport | undefined;
+        try {
+          quota = await a.quota?.(this.accounts.env(a));
+        } catch {
+          quota = undefined;
+        }
+        return {
+          adapter: a.key,
+          displayName: a.displayName,
+          account: this.accounts.get(id)?.label ?? "default",
+          quota,
+          quotaSupported: !!a.quota,
+          usage: usage.find((u) => u.adapter === a.key) ?? emptyAdapterUsage(a.key, now),
+        };
+      }),
+    );
   }
 
   events(runId: string): StoredEvent[] {

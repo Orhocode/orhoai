@@ -117,6 +117,8 @@ ipcMain.handle("accounts:switchSignIn", (_e, agent: string) => {
 
 // Models the active account of an agent can use; cached per agent+account for the session.
 const modelCache = new Map<string, Promise<{ id: string; label: string }[]>>();
+ipcMain.handle("usage:limits", () => runs.limits());
+
 ipcMain.handle("models:list", (_e, agent: string) => {
   const a = adapter(agent);
   const key = `${agent}:${accounts.activeId(agent)}`;

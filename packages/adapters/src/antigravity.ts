@@ -46,7 +46,16 @@ export const antigravity: AgentAdapter = {
     return runCli("agy", args, req.cwd, onOutput, req);
   },
   async ask(req) {
-    const args = [`-p=${req.prompt}`, "--output-format", "json", "--json-schema", JSON.stringify(req.schema), "--mode", "plan", "--sandbox"];
+    const args = [
+      `-p=${req.prompt}`,
+      "--output-format",
+      "json",
+      "--json-schema",
+      JSON.stringify(req.schema),
+      "--mode",
+      "plan",
+      "--sandbox",
+    ];
     if (req.model) args.push("--model", req.model);
     const r = await collect("agy", args, req.cwd, req);
     const out = lastJson(r.stdout || r.stderr);

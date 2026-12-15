@@ -62,7 +62,10 @@ export function App() {
             </button>
           ))}
         </div>
-        <button className={`side-nav ${view.kind === "agents" ? "active" : ""}`} onClick={() => setView({ kind: "agents" })}>
+        <button
+          className={`side-nav ${view.kind === "agents" ? "active" : ""}`}
+          onClick={() => setView({ kind: "agents" })}
+        >
           <IconAgents /> {t("nav.agents")}
         </button>
         <div className="lang-switch" role="group" aria-label={t("lang.label")}>
@@ -74,9 +77,20 @@ export function App() {
         </div>
       </aside>
       <main className="main">
-        {view.kind === "new" && <NewRun onCreated={(runId) => { refresh(); setView({ kind: "run", runId }); }} />}
+        {view.kind === "new" && (
+          <NewRun
+            onCreated={(runId) => {
+              refresh();
+              setView({ kind: "run", runId });
+            }}
+          />
+        )}
         {view.kind === "run" && <RunView key={view.runId} runId={view.runId} />}
-        {view.kind === "agents" && <div className="page"><Agents /></div>}
+        {view.kind === "agents" && (
+          <div className="page">
+            <Agents />
+          </div>
+        )}
       </main>
     </div>
   );

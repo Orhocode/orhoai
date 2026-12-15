@@ -51,7 +51,9 @@ export function normalizeTeam(
     lead: input.lead ?? DEFAULT_TEAM.lead,
     leadModel: input.leadModel?.trim() || undefined,
     workers: (input.workers ?? DEFAULT_TEAM.workers).map((w) => ({
-      id: String(w.id ?? "").trim().toLowerCase(),
+      id: String(w.id ?? "")
+        .trim()
+        .toLowerCase(),
       adapter: String(w.adapter ?? ""),
       model: w.model?.trim() || undefined,
     })),
@@ -60,7 +62,8 @@ export function normalizeTeam(
     gates: (input.gates ?? []).map((g) => String(g).trim()).filter(Boolean),
     maxAttempts: input.maxAttempts ?? DEFAULT_TEAM.maxAttempts,
   };
-  if (!opts.leadCapable.includes(t.lead)) errors.push(`"${t.lead}" cannot be the lead. Use one of: ${opts.leadCapable.join(", ")}.`);
+  if (!opts.leadCapable.includes(t.lead))
+    errors.push(`"${t.lead}" cannot be the lead. Use one of: ${opts.leadCapable.join(", ")}.`);
   if (!t.workers.length) errors.push("The team needs at least one worker.");
   const seen = new Set<string>();
   for (const w of t.workers) {
@@ -69,8 +72,10 @@ export function normalizeTeam(
     seen.add(w.id);
     if (!opts.adapters.includes(w.adapter)) errors.push(`Worker "${w.id}" uses unknown agent "${w.adapter}".`);
   }
-  if (!Number.isInteger(t.concurrency) || t.concurrency < 1 || t.concurrency > 16) errors.push("concurrency must be between 1 and 16.");
-  if (!Number.isInteger(t.maxAttempts) || t.maxAttempts < 1 || t.maxAttempts > 10) errors.push("maxAttempts must be between 1 and 10.");
+  if (!Number.isInteger(t.concurrency) || t.concurrency < 1 || t.concurrency > 16)
+    errors.push("concurrency must be between 1 and 16.");
+  if (!Number.isInteger(t.maxAttempts) || t.maxAttempts < 1 || t.maxAttempts > 10)
+    errors.push("maxAttempts must be between 1 and 10.");
   return errors.length ? { errors } : { team: t, errors };
 }
 
@@ -91,7 +96,11 @@ export function readProjectConfig(repo: string): Partial<TeamConfig> | undefined
 export function writeProjectConfig(repo: string, team: TeamConfig): string {
   const file = join(repo, PROJECT_CONFIG);
   const { leadModel, ...rest } = team;
-  const out = { $schema: "https://raw.githubusercontent.com/Orhocode/orhoai/main/docs/orhoai.config.schema.json", ...rest, ...(leadModel ? { leadModel } : {}) };
+  const out = {
+    $schema: "https://raw.githubusercontent.com/Orhocode/orhoai/main/docs/orhoai.config.schema.json",
+    ...rest,
+    ...(leadModel ? { leadModel } : {}),
+  };
   writeFileSync(file, JSON.stringify(out, null, 2) + "\n");
   return file;
 }

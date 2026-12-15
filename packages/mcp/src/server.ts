@@ -17,7 +17,9 @@ export function describeRun(runId: string, s: RunState, extra: { repo: string; b
     lines.push("", "Tasks:");
     for (const t of tasks) {
       const after = t.dependsOn.length ? ` (after ${t.dependsOn.join(", ")})` : "";
-      lines.push(`- ${t.id} [${t.status}] → ${t.assignee}${after}, attempts ${t.attempts}/${t.maxAttempts}: ${t.title}`);
+      lines.push(
+        `- ${t.id} [${t.status}] → ${t.assignee}${after}, attempts ${t.attempts}/${t.maxAttempts}: ${t.title}`,
+      );
     }
   }
   const lead = s.messages.filter((m) => m.role === "lead").at(-1);
@@ -63,7 +65,10 @@ export function createServer(runs: RunManager): McpServer {
     if (!list.length) return text("No runs yet. Use start_run.");
     return text(
       list
-        .map((r) => `- ${r.runId} [${r.phase}] ${r.tasksDone}/${r.tasksTotal} tasks · $${r.costUsd.toFixed(2)} · ${r.sandbox ? "sandbox" : r.repo}: ${r.goal}`)
+        .map(
+          (r) =>
+            `- ${r.runId} [${r.phase}] ${r.tasksDone}/${r.tasksTotal} tasks · $${r.costUsd.toFixed(2)} · ${r.sandbox ? "sandbox" : r.repo}: ${r.goal}`,
+        )
         .join("\n"),
     );
   });
@@ -147,7 +152,11 @@ export function createServer(runs: RunManager): McpServer {
     "get_task_output",
     {
       description: "The output of one task's agent and checks (the end of it).",
-      inputSchema: { runId: z.string(), taskId: z.string(), maxChars: z.number().int().positive().max(100_000).optional() },
+      inputSchema: {
+        runId: z.string(),
+        taskId: z.string(),
+        maxChars: z.number().int().positive().max(100_000).optional(),
+      },
     },
     async ({ runId, taskId, maxChars }) => {
       const err = missing(runId);
@@ -163,7 +172,7 @@ export function createServer(runs: RunManager): McpServer {
     "get_diff",
     {
       description:
-        'The committed changes of a task\'s branch (or of the whole run with taskId "_integration") against the repository\'s current HEAD.',
+        "The committed changes of a task's branch (or of the whole run with taskId \"_integration\") against the repository's current HEAD.",
       inputSchema: { runId: z.string(), taskId: z.string() },
     },
     async ({ runId, taskId }) => {
@@ -188,7 +197,10 @@ export function createServer(runs: RunManager): McpServer {
 
   server.registerTool(
     "cancel_run",
-    { description: "Stop a running run: running agents are aborted, remaining tasks cancelled.", inputSchema: { runId: z.string() } },
+    {
+      description: "Stop a running run: running agents are aborted, remaining tasks cancelled.",
+      inputSchema: { runId: z.string() },
+    },
     async ({ runId }) => {
       const err = missing(runId);
       if (err) return err;

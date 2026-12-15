@@ -24,7 +24,8 @@ const en = {
   "time.min": "{n} min ago",
   "time.hour": "{n} h ago",
   "new.title": "What should the orchestra build?",
-  "new.lede": "Describe the goal. The lead agent studies your repository, asks what it needs, and proposes a plan. Nothing runs until you approve it.",
+  "new.lede":
+    "Describe the goal. The lead agent studies your repository, asks what it needs, and proposes a plan. Nothing runs until you approve it.",
   "new.placeholder": "e.g. Add a login page with email + password validation and tests…",
   "new.sandbox": "Sandbox repo",
   "new.useSandbox": "Use sandbox",
@@ -45,9 +46,11 @@ const en = {
   "new.defaultModel": "Default model",
   "new.loadingModels": "Loading models…",
   "new.uniqueNames": "Worker names must be unique.",
-  "new.ex1": "Write a text-utils module: slugify, word count and reverse, each in its own file, an index.js exporting them, and node:test tests.",
+  "new.ex1":
+    "Write a text-utils module: slugify, word count and reverse, each in its own file, an index.js exporting them, and node:test tests.",
   "new.ex2": "Build an in-memory todo list module with add, complete, remove and list, plus tests.",
-  "new.ex3": "Create a small CLI unit converter (°C↔°F, km↔mi) with the conversions in their own module, and tests for both.",
+  "new.ex3":
+    "Create a small CLI unit converter (°C↔°F, km↔mi) with the conversions in their own module, and tests for both.",
   "run.loading": "Loading…",
   "run.tasksDone": "{done} of {total} tasks done",
   "run.cost": "Total cost reported by the agents",
@@ -82,7 +85,8 @@ const en = {
   "int.open": "Open repo",
   "agents.title": "Agents & accounts",
   "agents.refresh": "Refresh",
-  "agents.lede": "Coding agent CLIs on this computer and the accounts they use. You sign in inside the CLI itself; OrhoAI never sees your password or tokens.",
+  "agents.lede":
+    "Coding agent CLIs on this computer and the accounts they use. You sign in inside the CLI itself; OrhoAI never sees your password or tokens.",
   "agents.detecting": "Detecting…",
   "agents.installed": "Installed",
   "agents.notFound": "Not found",
@@ -138,7 +142,8 @@ const tr: Record<Key, string> = {
   "time.min": "{n} dk önce",
   "time.hour": "{n} sa önce",
   "new.title": "Orkestra ne inşa etsin?",
-  "new.lede": "Hedefini anlat. Şef ajan repoyu inceler, ihtiyaç duyduğunu sorar ve bir plan önerir. Sen onaylamadan hiçbir şey çalışmaz.",
+  "new.lede":
+    "Hedefini anlat. Şef ajan repoyu inceler, ihtiyaç duyduğunu sorar ve bir plan önerir. Sen onaylamadan hiçbir şey çalışmaz.",
   "new.placeholder": "ör. E-posta ve şifre doğrulamalı bir giriş sayfası ve testlerini ekle…",
   "new.sandbox": "Sandbox repo",
   "new.useSandbox": "Sandbox kullan",
@@ -159,9 +164,12 @@ const tr: Record<Key, string> = {
   "new.defaultModel": "Varsayılan model",
   "new.loadingModels": "Modeller yükleniyor…",
   "new.uniqueNames": "İşçi adları benzersiz olmalı.",
-  "new.ex1": "text-utils adında bir modül yaz: slugify, kelime sayma ve ters çevirme fonksiyonları ayrı dosyalarda olsun, hepsini dışa aktaran bir index.js ve node:test testleri yazılsın.",
-  "new.ex2": "Bellekte çalışan bir yapılacaklar listesi modülü yaz: ekleme, tamamlama, silme ve listeleme olsun, testleriyle birlikte.",
-  "new.ex3": "Küçük bir komut satırı birim dönüştürücü yaz (°C↔°F, km↔mil). Dönüşümler ayrı modülde olsun, ikisinin de testleri olsun.",
+  "new.ex1":
+    "text-utils adında bir modül yaz: slugify, kelime sayma ve ters çevirme fonksiyonları ayrı dosyalarda olsun, hepsini dışa aktaran bir index.js ve node:test testleri yazılsın.",
+  "new.ex2":
+    "Bellekte çalışan bir yapılacaklar listesi modülü yaz: ekleme, tamamlama, silme ve listeleme olsun, testleriyle birlikte.",
+  "new.ex3":
+    "Küçük bir komut satırı birim dönüştürücü yaz (°C↔°F, km↔mil). Dönüşümler ayrı modülde olsun, ikisinin de testleri olsun.",
   "run.loading": "Yükleniyor…",
   "run.tasksDone": "{total} görevden {done} tanesi bitti",
   "run.cost": "Ajanların bildirdiği toplam maliyet",
@@ -196,7 +204,8 @@ const tr: Record<Key, string> = {
   "int.open": "Repoyu aç",
   "agents.title": "Ajanlar ve hesaplar",
   "agents.refresh": "Yenile",
-  "agents.lede": "Bu bilgisayardaki kodlama ajanları ve kullandıkları hesaplar. Girişi CLI'ın kendisinde yaparsın; OrhoAI şifreni ya da token'larını asla görmez.",
+  "agents.lede":
+    "Bu bilgisayardaki kodlama ajanları ve kullandıkları hesaplar. Girişi CLI'ın kendisinde yaparsın; OrhoAI şifreni ya da token'larını asla görmez.",
   "agents.detecting": "Algılanıyor…",
   "agents.installed": "Kurulu",
   "agents.notFound": "Bulunamadı",

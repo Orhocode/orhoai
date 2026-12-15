@@ -15,7 +15,11 @@
         "type": "object",
         "required": ["id", "adapter"],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "Name the lead assigns tasks to." },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "description": "Name the lead assigns tasks to."
+          },
           "adapter": { "type": "string", "description": "claude-code, codex, antigravity or gemini." },
           "model": { "type": "string" }
         },
@@ -24,7 +28,12 @@
     },
     "concurrency": { "type": "integer", "minimum": 1, "maximum": 16, "default": 3 },
     "review": { "type": "boolean", "default": true, "description": "The lead reviews every change." },
-    "gates": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Checks every task must pass, e.g. npm run lint." },
+    "gates": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "description": "Checks every task must pass, e.g. npm run lint."
+    },
     "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 }
   },
   "additionalProperties": false

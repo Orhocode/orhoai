@@ -5,14 +5,29 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  FileEventStore, Orchestrator, PlanningSession, WorktreeManager, buildLeadPrompt, normalizePlan, projectRun,
+  FileEventStore,
+  Orchestrator,
+  PlanningSession,
+  WorktreeManager,
+  buildLeadPrompt,
+  normalizePlan,
+  projectRun,
 } from "../dist/index.js";
 
 const workers = [
   { id: "builder", adapter: "fake", displayName: "Builder", role: "worker", permission: "auto" },
   { id: "tester", adapter: "fake", displayName: "Tester", role: "worker", permission: "auto" },
 ];
-const t = (id, extra = {}) => ({ id, title: id, brief: `do ${id}`, scope: [], acceptance: [], dependsOn: [], assignee: "builder", ...extra });
+const t = (id, extra = {}) => ({
+  id,
+  title: id,
+  brief: `do ${id}`,
+  scope: [],
+  acceptance: [],
+  dependsOn: [],
+  assignee: "builder",
+  ...extra,
+});
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
 
 test("normalizePlan reports every problem at once", () => {
@@ -26,10 +41,25 @@ test("normalizePlan reports every problem at once", () => {
 });
 
 test("normalizePlan catches dependency cycles and builds draft tasks", () => {
-  assert.match(normalizePlan({ goal: "g", tasks: [t("a", { dependsOn: ["b"] }), t("b", { dependsOn: ["a"] })] }, { runId: "r1", workers }).errors[0], /cycle/);
-  const { plan } = normalizePlan({ goal: " g ", tasks: [t("a"), t("b", { dependsOn: ["a"] })] }, { runId: "r1", workers, maxAttempts: 2 });
+  assert.match(
+    normalizePlan(
+      { goal: "g", tasks: [t("a", { dependsOn: ["b"] }), t("b", { dependsOn: ["a"] })] },
+      { runId: "r1", workers },
+    ).errors[0],
+    /cycle/,
+  );
+  const { plan } = normalizePlan(
+    { goal: " g ", tasks: [t("a"), t("b", { dependsOn: ["a"] })] },
+    { runId: "r1", workers, maxAttempts: 2 },
+  );
   assert.equal(plan.goal, "g");
-  assert.deepEqual(plan.tasks.map((x) => [x.id, x.status, x.maxAttempts]), [["a", "draft", 2], ["b", "draft", 2]]);
+  assert.deepEqual(
+    plan.tasks.map((x) => [x.id, x.status, x.maxAttempts]),
+    [
+      ["a", "draft", 2],
+      ["b", "draft", 2],
+    ],
+  );
 });
 
 test("lead prompt includes workers, conversation, current plan and fixes", () => {
@@ -46,11 +76,17 @@ const fakeLead = (turns) => {
   return {
     prompts,
     adapter: {
-      key: "fake-lead", displayName: "Fake lead", command: "x",
+      key: "fake-lead",
+      displayName: "Fake lead",
+      command: "x",
       accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
-      detect: async () => ({ installed: true }), authStatus: async () => ({ loggedIn: true }),
+      detect: async () => ({ installed: true }),
+      authStatus: async () => ({ loggedIn: true }),
       run: async () => ({ exitCode: 0 }),
-      ask: async (req) => { prompts.push(req.prompt); return { data: turns.shift(), costUsd: 0.01 }; },
+      ask: async (req) => {
+        prompts.push(req.prompt);
+        return { data: turns.shift(), costUsd: 0.01 };
+      },
     },
   };
 };
@@ -75,9 +111,15 @@ test("planning: questions first, an invalid plan is repaired, then proposed", as
 
   const s = projectRun("r1", store.read("r1"));
   assert.equal(s.goal, "Add a login page");
-  assert.deepEqual(s.messages.map((m) => [m.role, m.text]), [
-    ["user", "Add a login page"], ["lead", "Which framework?"], ["user", "React"], ["lead", "Fixed plan"],
-  ]);
+  assert.deepEqual(
+    s.messages.map((m) => [m.role, m.text]),
+    [
+      ["user", "Add a login page"],
+      ["lead", "Which framework?"],
+      ["user", "React"],
+      ["lead", "Fixed plan"],
+    ],
+  );
   assert.equal(s.plan.tasks.length, 2);
   assert.equal(s.phase, "planning");
   assert.ok(s.totalCostUsd > 0);
@@ -86,7 +128,17 @@ test("planning: questions first, an invalid plan is repaired, then proposed", as
 test("a lead without structured answers is rejected", () => {
   const { adapter } = fakeLead([]);
   delete adapter.ask;
-  assert.throws(() => new PlanningSession({ runId: "r1", store: new FileEventStore(tmp("orhoai-ev-")), repo: ".", lead: { adapter }, workers }), /cannot be the lead/);
+  assert.throws(
+    () =>
+      new PlanningSession({
+        runId: "r1",
+        store: new FileEventStore(tmp("orhoai-ev-")),
+        repo: ".",
+        lead: { adapter },
+        workers,
+      }),
+    /cannot be the lead/,
+  );
 });
 
 test("orchestrator: approve, run in parallel on dependency branches, integrate", async () => {
@@ -100,25 +152,48 @@ test("orchestrator: approve, run in parallel on dependency branches, integrate",
   git("commit", "-qm", "init");
 
   const store = new FileEventStore(tmp("orhoai-ev-"));
-  const lead = fakeLead([{
-    reply: "Plan ready",
-    plan: { goal: "g", tasks: [
-      t("a"),
-      t("b"),
-      t("c", { assignee: "tester", dependsOn: ["a", "b"], acceptance: [`node -e "const f=require('fs');process.exit(f.existsSync('a.txt')&&f.existsSync('b.txt')?0:1)"`] }),
-    ] },
-  }]);
+  const lead = fakeLead([
+    {
+      reply: "Plan ready",
+      plan: {
+        goal: "g",
+        tasks: [
+          t("a"),
+          t("b"),
+          t("c", {
+            assignee: "tester",
+            dependsOn: ["a", "b"],
+            acceptance: [
+              `node -e "const f=require('fs');process.exit(f.existsSync('a.txt')&&f.existsSync('b.txt')?0:1)"`,
+            ],
+          }),
+        ],
+      },
+    },
+  ]);
   await new PlanningSession({ runId: "r1", store, repo, lead: { adapter: lead.adapter }, workers }).start("Do it");
 
   // Fake worker: writes <task>.txt; the task id is in the prompt title.
   const worker = {
-    key: "fake", displayName: "Fake", command: "x", accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
-    detect: async () => ({ installed: true }), authStatus: async () => ({ loggedIn: true }),
-    run: async (req) => { const id = req.prompt.match(/## Task: (\w+)/)[1]; writeFileSync(join(req.cwd, `${id}.txt`), id); return { exitCode: 0 }; },
+    key: "fake",
+    displayName: "Fake",
+    command: "x",
+    accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
+    detect: async () => ({ installed: true }),
+    authStatus: async () => ({ loggedIn: true }),
+    run: async (req) => {
+      const id = req.prompt.match(/## Task: (\w+)/)[1];
+      writeFileSync(join(req.cwd, `${id}.txt`), id);
+      return { exitCode: 0 };
+    },
   };
   const orch = new Orchestrator({
-    runId: "r1", store, worktrees: new WorktreeManager(repo, tmp("orhoai-home-")),
-    workers, adapters: [worker], limits: { concurrency: 2 },
+    runId: "r1",
+    store,
+    worktrees: new WorktreeManager(repo, tmp("orhoai-home-")),
+    workers,
+    adapters: [worker],
+    limits: { concurrency: 2 },
   });
   await assert.rejects(orch.execute(), /Approve the plan first/);
   orch.approve();
@@ -150,21 +225,35 @@ test("integration gate catches checks that only passed vacuously on their own br
   // module is missing. Planned in parallel, it passes on its own branch.
   const skipIfMissing = `node -e "const f=require('fs');process.exit(!f.existsSync('module.txt')?0:f.readFileSync('module.txt','utf8').trim()==='good'?0:1)"`;
   const store = new FileEventStore(tmp("orhoai-ev-"));
-  const lead = fakeLead([{
-    reply: "Plan",
-    plan: { goal: "g", tasks: [t("module"), t("tests", { assignee: "tester", acceptance: [skipIfMissing] })] },
-  }]);
+  const lead = fakeLead([
+    {
+      reply: "Plan",
+      plan: { goal: "g", tasks: [t("module"), t("tests", { assignee: "tester", acceptance: [skipIfMissing] })] },
+    },
+  ]);
   await new PlanningSession({ runId: "r1", store, repo, lead: { adapter: lead.adapter }, workers }).start("Do it");
   const worker = {
-    key: "fake", displayName: "Fake", command: "x", accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
-    detect: async () => ({ installed: true }), authStatus: async () => ({ loggedIn: true }), models: async () => [],
+    key: "fake",
+    displayName: "Fake",
+    command: "x",
+    accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
+    detect: async () => ({ installed: true }),
+    authStatus: async () => ({ loggedIn: true }),
+    models: async () => [],
     run: async (req) => {
       const id = req.prompt.match(/## Task: (\w+)/)[1];
       writeFileSync(join(req.cwd, id === "module" ? "module.txt" : "tests.txt"), id === "module" ? "bad" : "t");
       return { exitCode: 0 };
     },
   };
-  const orch = new Orchestrator({ runId: "r1", store, worktrees: new WorktreeManager(repo, tmp("orhoai-home-")), workers, adapters: [worker], limits: { concurrency: 2 } });
+  const orch = new Orchestrator({
+    runId: "r1",
+    store,
+    worktrees: new WorktreeManager(repo, tmp("orhoai-home-")),
+    workers,
+    adapters: [worker],
+    limits: { concurrency: 2 },
+  });
   orch.approve();
   const out = await orch.execute();
   assert.equal(out.status, "done"); // every task passed on its own branch…

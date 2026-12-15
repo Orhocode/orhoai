@@ -8,7 +8,17 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { RunManager, projectRun } from "../packages/core/dist/index.js";
 
-const c = { dim: "\x1b[2m", bold: "\x1b[1m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", magenta: "\x1b[35m", blue: "\x1b[34m", reset: "\x1b[0m" };
+const c = {
+  dim: "\x1b[2m",
+  bold: "\x1b[1m",
+  green: "\x1b[32m",
+  red: "\x1b[31m",
+  yellow: "\x1b[33m",
+  cyan: "\x1b[36m",
+  magenta: "\x1b[35m",
+  blue: "\x1b[34m",
+  reset: "\x1b[0m",
+};
 const palette = [c.cyan, c.magenta, c.blue, c.yellow];
 const fail = (msg) => {
   console.error(msg);
@@ -43,14 +53,22 @@ color.gate = c.yellow;
 const describeWorker = (w) => `${w.id}=${w.adapter}${w.model ? `:${w.model}` : ""}`;
 console.log(`${c.bold}OrhoAI${c.reset}`);
 console.log(`${c.dim}repo:  ${repo ?? "(sandbox)"}${c.reset}`);
-console.log(`${c.dim}team:  ${source === "project" ? "orhoai.config.json" : "last used"} · lead ${team.lead}${team.leadModel ? ` (${team.leadModel})` : ""} · ${team.workers.map(describeWorker).join(", ")}${c.reset}\n`);
+console.log(
+  `${c.dim}team:  ${source === "project" ? "orhoai.config.json" : "last used"} · lead ${team.lead}${team.leadModel ? ` (${team.leadModel})` : ""} · ${team.workers.map(describeWorker).join(", ")}${c.reset}\n`,
+);
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const thinking = () => {
   const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
   let i = 0;
   const t0 = Date.now();
-  const h = setInterval(() => process.stdout.write(`\r${c.dim}${frames[i++ % frames.length]} lead is thinking… ${Math.round((Date.now() - t0) / 1000)}s${c.reset}`), 120);
+  const h = setInterval(
+    () =>
+      process.stdout.write(
+        `\r${c.dim}${frames[i++ % frames.length]} lead is thinking… ${Math.round((Date.now() - t0) / 1000)}s${c.reset}`,
+      ),
+    120,
+  );
   return () => {
     clearInterval(h);
     process.stdout.write("\r\x1b[K");
@@ -59,7 +77,9 @@ const thinking = () => {
 const showPlan = (plan) => {
   console.log(`\n${c.bold}Plan: ${plan.goal}${c.reset}`);
   for (const t of plan.tasks) {
-    console.log(`  ${color[t.assignee] ?? ""}■ ${t.id}${c.reset}  → ${t.assignee}${t.dependsOn.length ? `  ${c.dim}after ${t.dependsOn.join(", ")}${c.reset}` : ""}`);
+    console.log(
+      `  ${color[t.assignee] ?? ""}■ ${t.id}${c.reset}  → ${t.assignee}${t.dependsOn.length ? `  ${c.dim}after ${t.dependsOn.join(", ")}${c.reset}` : ""}`,
+    );
     console.log(`    ${c.dim}${t.title}${c.reset}`);
     for (const a of t.acceptance) console.log(`    ${c.dim}✓ ${a}${c.reset}`);
   }
@@ -80,10 +100,13 @@ for (;;) {
   await settle(runId);
   stop();
   const s = projectRun(runId, runs.events(runId));
-  for (const m of s.messages.slice(seen)) if (m.role === "lead") console.log(`\n${c.cyan}${c.bold}Lead:${c.reset} ${m.text}`);
+  for (const m of s.messages.slice(seen))
+    if (m.role === "lead") console.log(`\n${c.cyan}${c.bold}Lead:${c.reset} ${m.text}`);
   seen = s.messages.length;
   if (s.plan) showPlan(s.plan);
-  const prompt = s.plan ? `\n${c.bold}Approve? ${c.reset}${c.dim}(y = start, or type changes, q = quit)${c.reset}\n> ` : `\n> `;
+  const prompt = s.plan
+    ? `\n${c.bold}Approve? ${c.reset}${c.dim}(y = start, or type changes, q = quit)${c.reset}\n> `
+    : `\n> `;
   text = (await rl.question(prompt)).trim();
   if (text === "q" || text === "") process.exit(0);
   if (s.plan && /^(y|yes|e|evet|ok|onay)$/i.test(text)) break;
@@ -100,7 +123,9 @@ runs.store.subscribe(({ runId: r, event: e }) => {
   const time = `${c.dim}${new Date().toLocaleTimeString()}${c.reset}`;
   if (e.type === "task.status") {
     const col = e.status === "done" ? c.green : e.status === "failed" || e.status === "cancelled" ? c.red : c.bold;
-    console.log(`\n${time} ${col}■ ${e.taskId}: ${e.status}${c.reset}${e.reason ? ` ${c.dim}(${e.reason.split("\n")[0]})${c.reset}` : ""}`);
+    console.log(
+      `\n${time} ${col}■ ${e.taskId}: ${e.status}${c.reset}${e.reason ? ` ${c.dim}(${e.reason.split("\n")[0]})${c.reset}` : ""}`,
+    );
   } else if (e.type === "lead.decision") console.log(`${time} ${c.dim}→ ${e.message.split("\n")[0]}${c.reset}`);
   else if (e.type === "agent.output") process.stdout.write(`${color[e.agentId] ?? ""}${e.chunk}${c.reset}`);
 });
@@ -111,10 +136,16 @@ await settle(runId);
 
 const st = projectRun(runId, runs.events(runId));
 const tasks = Object.values(st.tasks);
-const integration = st.decisions.map((d) => d.message.match(/^All tasks merged into (\S+?_integration)/)?.[1]).find(Boolean);
-const integrationError = st.decisions.find((d) => /^(The merged result fails|Merging .* conflicts)/.test(d.message))?.message;
+const integration = st.decisions
+  .map((d) => d.message.match(/^All tasks merged into (\S+?_integration)/)?.[1])
+  .find(Boolean);
+const integrationError = st.decisions.find((d) =>
+  /^(The merged result fails|Merging .* conflicts)/.test(d.message),
+)?.message;
 const ok = tasks.every((t) => t.status === "done") && !integrationError;
-console.log(`\n${c.bold}Result: ${ok ? `${c.green}done` : `${c.red}failed`}${c.reset}  ${c.dim}cost $${st.totalCostUsd.toFixed(2)}${c.reset}`);
+console.log(
+  `\n${c.bold}Result: ${ok ? `${c.green}done` : `${c.red}failed`}${c.reset}  ${c.dim}cost $${st.totalCostUsd.toFixed(2)}${c.reset}`,
+);
 for (const t of tasks) console.log(`  ${t.id.padEnd(28)} ${t.status.padEnd(9)} attempts ${t.attempts}`);
 const where = runs.config(runId).repo;
 if (integration) {

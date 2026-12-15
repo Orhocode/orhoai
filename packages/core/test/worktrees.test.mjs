@@ -26,7 +26,10 @@ test("creates a worktree outside the repo on its own branch", () => {
   assert.ok(existsSync(join(w.path, "app.txt")));
   assert.ok(!w.path.startsWith(repo), "worktree must live outside the repo");
   assert.equal(git("status", "--porcelain"), "", "user checkout untouched");
-  assert.deepEqual(wm.list().map((x) => x.taskId), ["t1"]);
+  assert.deepEqual(
+    wm.list().map((x) => x.taskId),
+    ["t1"],
+  );
 });
 
 test("create is idempotent and keeps the agent's work", () => {
@@ -89,8 +92,14 @@ test("recover removes orphans and prunes folders deleted by hand", () => {
   const gone = wm.create("run2", "gone");
   rmSync(gone.path, { recursive: true, force: true });
   const removed = wm.recover((w) => w.taskId === "keep");
-  assert.deepEqual(removed.map((w) => w.taskId), ["orphan"]);
-  assert.deepEqual(wm.list().map((w) => w.taskId), ["keep"]);
+  assert.deepEqual(
+    removed.map((w) => w.taskId),
+    ["orphan"],
+  );
+  assert.deepEqual(
+    wm.list().map((w) => w.taskId),
+    ["keep"],
+  );
 });
 
 test("rejects ids that could escape the worktree folder", () => {
@@ -100,7 +109,7 @@ test("rejects ids that could escape the worktree folder", () => {
 });
 
 test("diff does not stage edits: a reverted edit disappears from the next diff", () => {
-  const { git, wm } = setup();
+  const { wm } = setup();
   const w = wm.create("run1", "t1");
   writeFileSync(join(w.path, "app.txt"), "changed\n");
   assert.match(wm.diff(w, "main"), /\+changed/);

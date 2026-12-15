@@ -49,7 +49,12 @@ export const claudeCode: AgentAdapter = {
   async authStatus(env) {
     const r = await capture("claude", ["auth", "status"], env);
     try {
-      const s = JSON.parse(r.out) as { loggedIn?: boolean; email?: string; authMethod?: string; subscriptionType?: string };
+      const s = JSON.parse(r.out) as {
+        loggedIn?: boolean;
+        email?: string;
+        authMethod?: string;
+        subscriptionType?: string;
+      };
       const detail = [s.email, s.subscriptionType ?? s.authMethod].filter(Boolean).join(" · ");
       return { loggedIn: !!s.loggedIn, detail: detail || undefined };
     } catch {
@@ -72,7 +77,16 @@ export const claudeCode: AgentAdapter = {
   async ask(req) {
     // Plan mode = read-only. --strict-mcp-config skips the user's MCP servers: the lead
     // only needs the repo, and connectors add cost and noise.
-    const args = ["-p", "--output-format", "json", "--json-schema", JSON.stringify(req.schema), "--permission-mode", "plan", "--strict-mcp-config"];
+    const args = [
+      "-p",
+      "--output-format",
+      "json",
+      "--json-schema",
+      JSON.stringify(req.schema),
+      "--permission-mode",
+      "plan",
+      "--strict-mcp-config",
+    ];
     if (req.model) args.push("--model", req.model);
     const r = await collect("claude", args, req.cwd, { ...req, input: req.prompt });
     const out = lastJson(r.stdout || r.stderr);

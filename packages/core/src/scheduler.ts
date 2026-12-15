@@ -144,7 +144,8 @@ export class Scheduler {
       });
     }
     // Anything still queued could not start (a dependency failed or was cancelled).
-    for (const t of this.tasks.values()) if (t.status === "queued") this.setStatus(t, "cancelled", "Blocked by a failed dependency");
+    for (const t of this.tasks.values())
+      if (t.status === "queued") this.setStatus(t, "cancelled", "Blocked by a failed dependency");
 
     const all = this.snapshot();
     const status = this.cancelled ? "cancelled" : all.every((t) => t.status === "done") ? "done" : "failed";
@@ -159,11 +160,14 @@ export class Scheduler {
 
     let result: AttemptResult;
     try {
-      result = await this.opts.execute({ ...t }, {
-        attempt: t.attempts,
-        previousFailure: this.failures.get(t.id),
-        signal: controller.signal,
-      });
+      result = await this.opts.execute(
+        { ...t },
+        {
+          attempt: t.attempts,
+          previousFailure: this.failures.get(t.id),
+          signal: controller.signal,
+        },
+      );
     } catch (err) {
       result = { ok: false, reason: err instanceof Error ? err.message : String(err) };
     } finally {
@@ -196,7 +200,13 @@ export class Scheduler {
 
   private setStatus(t: Task, status: TaskStatus, reason?: string): void {
     t.status = status;
-    const event: OrhoEvent = { type: "task.status", taskId: t.id, status, reason, at: this.opts.now?.() ?? new Date().toISOString() };
+    const event: OrhoEvent = {
+      type: "task.status",
+      taskId: t.id,
+      status,
+      reason,
+      at: this.opts.now?.() ?? new Date().toISOString(),
+    };
     this.opts.store.append(this.opts.runId, event);
   }
 }

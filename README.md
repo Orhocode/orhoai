@@ -27,7 +27,7 @@ yourself. OrhoAI puts a **lead agent** in charge:
 
 - **You talk to one agent.** The lead reads your repo, asks what it needs, and proposes a
   plan: tasks, who does each one, and the commands that prove each task is done.
-- **Nothing runs until you approve.** Ask for changes in the chat, then press *Approve & run*.
+- **Nothing runs until you approve.** Ask for changes in the chat, then press _Approve & run_.
 - **Workers run in parallel and in isolation.** Each task gets its own git worktree and
   branch, so agents never step on each other or on your checkout.
 - **Every change is checked twice.** Your acceptance commands (tests, lint, build) must
@@ -39,23 +39,23 @@ yourself. OrhoAI puts a **lead agent** in charge:
 
 ## Screenshots
 
-| Start a run | Approve the plan |
-|---|---|
-| <img src="docs/images/new-run.png" alt="New run: goal, repository and team" /> | <img src="docs/images/plan.png" alt="The lead's plan, ready to approve" /> |
-| **Watch the workers** | **Review the result** |
-| <img src="docs/images/running.png" alt="Tasks running with live output" /> | <img src="docs/images/finished.png" alt="Finished run with the integration branch" /> |
+| Start a run                                                                    | Approve the plan                                                                      |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| <img src="docs/images/new-run.png" alt="New run: goal, repository and team" /> | <img src="docs/images/plan.png" alt="The lead's plan, ready to approve" />            |
+| **Watch the workers**                                                          | **Review the result**                                                                 |
+| <img src="docs/images/running.png" alt="Tasks running with live output" />     | <img src="docs/images/finished.png" alt="Finished run with the integration branch" /> |
 
 ## Supported agents
 
 OrhoAI runs the agent CLIs you already use, signed in with your own accounts and
 subscriptions. It never sees your passwords or API keys.
 
-| Agent | Lead | Worker | Accounts | Models |
-|---|:---:|:---:|---|---|
-| [Claude Code](https://docs.anthropic.com/claude-code) | ✅ | ✅ | many, side by side | Opus / Sonnet / Haiku |
-| [Codex CLI](https://github.com/openai/codex) | | ✅ | many, side by side | from your plan |
-| [Antigravity CLI](https://antigravity.google) (`agy`) | ✅ | ✅ | one per computer | from your plan (`agy models`) |
-| Gemini CLI | | 🧪 | one per computer | |
+| Agent                                                 | Lead | Worker | Accounts           | Models                        |
+| ----------------------------------------------------- | :--: | :----: | ------------------ | ----------------------------- |
+| [Claude Code](https://docs.anthropic.com/claude-code) |  ✅  |   ✅   | many, side by side | Opus / Sonnet / Haiku         |
+| [Codex CLI](https://github.com/openai/codex)          |      |   ✅   | many, side by side | from your plan                |
+| [Antigravity CLI](https://antigravity.google) (`agy`) |  ✅  |   ✅   | one per computer   | from your plan (`agy models`) |
+| Gemini CLI                                            |      |   🧪   | one per computer   |                               |
 
 More adapters are welcome: see [#5](https://github.com/Orhocode/orhoai/issues/5). An adapter is one file.
 
@@ -72,7 +72,7 @@ npx pnpm@9 app
 
 The app opens on **New run**. Without a folder, OrhoAI creates a throwaway **sandbox
 repo**, which is the safest way to try it. Pick one of the examples, press
-*Start planning*, then *Approve & run*.
+_Start planning_, then _Approve & run_.
 
 To work on a real project, click **Sandbox repo** and choose a git repository. OrhoAI only
 writes to its own `orhoai/<run>/…` branches.
@@ -136,7 +136,7 @@ updates live and how runs survive restarts. Details are in the [architecture](do
 ## Accounts and cost
 
 - **Multiple accounts:** add several Claude Code or Codex accounts (work, personal, free
-  plan) under *Agents & accounts* and choose which one is active. Sign-in happens in the
+  plan) under _Agents & accounts_ and choose which one is active. Sign-in happens in the
   agent's own CLI.
 - **Models:** the model pickers list what the active account can actually use.
 - **Cost:** agents bill your existing subscriptions or plans. The cost shown in the app is

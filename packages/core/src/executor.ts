@@ -5,7 +5,14 @@ import type { AgentProfile, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
 import type { EventStore } from "./event-store.js";
 import { describeGateFailure, runGate } from "./gates.js";
-import { buildReviewPrompt, describeReview, outOfScope, reviewSchema, type Reviewer, type ReviewVerdict } from "./review.js";
+import {
+  buildReviewPrompt,
+  describeReview,
+  outOfScope,
+  reviewSchema,
+  type Reviewer,
+  type ReviewVerdict,
+} from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
 import { changedFiles, revertWorktree } from "./worktree-guard.js";
 import type { WorktreeManager } from "./worktrees.js";
@@ -64,12 +71,15 @@ export function buildWorkerPrompt(task: Task, previousFailure?: string, checkCom
     `## Task: ${task.title}`,
     task.brief,
   ];
-  if (task.scope.length) parts.push(`## Scope\nOnly change these files or globs:\n${task.scope.map((s) => `- ${s}`).join("\n")}`);
+  if (task.scope.length)
+    parts.push(`## Scope\nOnly change these files or globs:\n${task.scope.map((s) => `- ${s}`).join("\n")}`);
   if (task.acceptance.length) {
     const run = checkCommand
       ? `Run them all with this one command (you are allowed to run it), before you finish, and fix anything that fails:\n\n    ${checkCommand}`
       : `You are allowed to run them: run them before you finish and fix anything that fails.`;
-    parts.push(`## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}\n\n${run}`);
+    parts.push(
+      `## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}\n\n${run}`,
+    );
   }
   if (previousFailure) parts.push(`## Your previous attempt failed\nFix this:\n\n${previousFailure}`);
   parts.push(`Do not commit; OrhoAI commits your changes after the checks pass. Do not push.`);
@@ -178,7 +188,14 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
           timeoutMs: o.review.timeoutMs ?? 10 * 60_000,
           signal,
         });
-        emit({ type: "agent.usage", agentId: "lead", inputTokens: r.inputTokens ?? 0, outputTokens: r.outputTokens ?? 0, costUsd: r.costUsd, at: now() });
+        emit({
+          type: "agent.usage",
+          agentId: "lead",
+          inputTokens: r.inputTokens ?? 0,
+          outputTokens: r.outputTokens ?? 0,
+          costUsd: r.costUsd,
+          at: now(),
+        });
         verdict = r.data;
       } catch (err) {
         if (signal.aborted) return { ok: false, reason: "Cancelled" };
@@ -194,7 +211,11 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       if (!approved) return { ok: false, reason: describeReview(verdict) };
     }
 
-    o.worktrees.commitAll(wt, `${task.title}\n\nOrhoAI run ${o.runId}, task ${task.id}, attempt ${attempt}`, `OrhoAI ${profile.displayName} <orhoai@localhost>`);
+    o.worktrees.commitAll(
+      wt,
+      `${task.title}\n\nOrhoAI run ${o.runId}, task ${task.id}, attempt ${attempt}`,
+      `OrhoAI ${profile.displayName} <orhoai@localhost>`,
+    );
     return { ok: true };
   };
 }

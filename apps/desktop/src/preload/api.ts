@@ -54,7 +54,10 @@ export interface OrhoApi {
   /** The team a new run in this repo starts with (sandbox when repo is omitted). */
   teamFor(repo?: string): Promise<TeamForRepo>;
   /** Write orhoai.config.json to the repo after the user confirms. */
-  saveProjectTeam(repo: string, team: Partial<TeamConfig>): Promise<{ file?: string; error?: string; cancelled?: boolean }>;
+  saveProjectTeam(
+    repo: string,
+    team: Partial<TeamConfig>,
+  ): Promise<{ file?: string; error?: string; cancelled?: boolean }>;
   isBusy(runId: string): Promise<boolean>;
   createRun(input: NewRunInput): Promise<string>;
   sendMessage(runId: string, text: string): Promise<void>;

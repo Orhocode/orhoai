@@ -94,7 +94,8 @@ ipcMain.handle("accounts:remove", async (_e, id: string) => {
     cancelId: 1,
     title: "Remove account",
     message: `Remove the account "${p.label}"?`,
-    detail: "Its saved sign-in on this computer is deleted. The account itself is not affected; you can add it again later.",
+    detail:
+      "Its saved sign-in on this computer is deleted. The account itself is not affected; you can add it again later.",
   });
   if (response !== 0) return false;
   accounts.remove(id);
@@ -105,7 +106,7 @@ ipcMain.handle("accounts:setActive", (_e, agent: string, id: string) => accounts
 
 ipcMain.handle("accounts:signIn", (_e, agent: string, id: string) => {
   const a = adapter(agent);
-  const label = id === DEFAULT_ACCOUNT ? "default" : accounts.get(id)?.label ?? id;
+  const label = id === DEFAULT_ACCOUNT ? "default" : (accounts.get(id)?.label ?? id);
   openTerminal(`OrhoAI sign-in: ${a.displayName} (${label})`, [a.accounts.loginCommand], accounts.env(a, id));
 });
 
@@ -119,7 +120,11 @@ const modelCache = new Map<string, Promise<{ id: string; label: string }[]>>();
 ipcMain.handle("models:list", (_e, agent: string) => {
   const a = adapter(agent);
   const key = `${agent}:${accounts.activeId(agent)}`;
-  if (!modelCache.has(key)) modelCache.set(key, a.models(accounts.env(a)).catch(() => []));
+  if (!modelCache.has(key))
+    modelCache.set(
+      key,
+      a.models(accounts.env(a)).catch(() => []),
+    );
   return modelCache.get(key);
 });
 

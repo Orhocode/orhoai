@@ -20,7 +20,18 @@ test("arbitrary commands are not widened", () => {
 });
 
 test("the worker is told it may run its checks", () => {
-  const p = buildWorkerPrompt({ id: "a", runId: "r", title: "A", brief: "b", scope: [], acceptance: ["npm test"], dependsOn: [], status: "queued", attempts: 0, maxAttempts: 1 });
+  const p = buildWorkerPrompt({
+    id: "a",
+    runId: "r",
+    title: "A",
+    brief: "b",
+    scope: [],
+    acceptance: ["npm test"],
+    dependsOn: [],
+    status: "queued",
+    attempts: 0,
+    maxAttempts: 1,
+  });
   assert.match(p, /You are allowed to run them/);
 });
 
@@ -32,11 +43,32 @@ test("with a check script the worker gets one plain command", async () => {
   const { writeCheckScript } = await import("../dist/index.js");
   const dir = mkdtempSync(join(tmpdir(), "orhoai-chk-"));
   const work = mkdtempSync(join(tmpdir(), "orhoai-wt-"));
-  const cmd = writeCheckScript(dir, "r1-a", work, [`node -e "console.log('a'||'b')"`, `node -e "process.exit(require('fs').existsSync('x')?0:3)"`]);
+  const cmd = writeCheckScript(dir, "r1-a", work, [
+    `node -e "console.log('a'||'b')"`,
+    `node -e "process.exit(require('fs').existsSync('x')?0:3)"`,
+  ]);
   assert.match(cmd, /^node "[^"]+\.mjs"$/);
   const file = cmd.slice(6, -1);
   assert.match(readFileSync(file, "utf8"), /existsSync/);
-  assert.throws(() => execFileSync("node", [file], { stdio: "pipe" }), (e) => e.status === 3 && /FAILED \(exit 3\)/.test(String(e.stdout)));
-  const p = buildWorkerPrompt({ id: "a", runId: "r", title: "A", brief: "b", scope: [], acceptance: ["npm test"], dependsOn: [], status: "queued", attempts: 0, maxAttempts: 1 }, undefined, cmd);
+  assert.throws(
+    () => execFileSync("node", [file], { stdio: "pipe" }),
+    (e) => e.status === 3 && /FAILED \(exit 3\)/.test(String(e.stdout)),
+  );
+  const p = buildWorkerPrompt(
+    {
+      id: "a",
+      runId: "r",
+      title: "A",
+      brief: "b",
+      scope: [],
+      acceptance: ["npm test"],
+      dependsOn: [],
+      status: "queued",
+      attempts: 0,
+      maxAttempts: 1,
+    },
+    undefined,
+    cmd,
+  );
   assert.ok(p.includes(cmd));
 });

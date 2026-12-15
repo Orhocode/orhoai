@@ -9,13 +9,26 @@ const at = "2026-12-15T00:00:00.000Z";
 const store = () => new FileEventStore(mkdtempSync(join(tmpdir(), "orhoai-ev-")));
 
 const task = (id, deps = []) => ({
-  id, runId: "r1", title: id, brief: "", scope: [], acceptance: [], dependsOn: deps,
-  status: "draft", attempts: 0, maxAttempts: 3,
+  id,
+  runId: "r1",
+  title: id,
+  brief: "",
+  scope: [],
+  acceptance: [],
+  dependsOn: deps,
+  status: "draft",
+  attempts: 0,
+  maxAttempts: 3,
 });
 
 function seedRun(s) {
   s.append("r1", { type: "run.created", runId: "r1", goal: "Add login page", at });
-  s.append("r1", { type: "plan.proposed", runId: "r1", plan: { runId: "r1", goal: "Add login page", tasks: [task("t1"), task("t2", ["t1"])] }, at });
+  s.append("r1", {
+    type: "plan.proposed",
+    runId: "r1",
+    plan: { runId: "r1", goal: "Add login page", tasks: [task("t1"), task("t2", ["t1"])] },
+    at,
+  });
   s.append("r1", { type: "plan.approved", runId: "r1", at });
 }
 
@@ -23,8 +36,14 @@ test("appends with gap-free sequence numbers and reads back", () => {
   const s = store();
   seedRun(s);
   const ev = s.read("r1");
-  assert.deepEqual(ev.map((e) => e.seq), [1, 2, 3]);
-  assert.deepEqual(s.read("r1", 2).map((e) => e.seq), [3]);
+  assert.deepEqual(
+    ev.map((e) => e.seq),
+    [1, 2, 3],
+  );
+  assert.deepEqual(
+    s.read("r1", 2).map((e) => e.seq),
+    [3],
+  );
   assert.deepEqual(s.runs(), ["r1"]);
 });
 

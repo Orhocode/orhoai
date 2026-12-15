@@ -21,10 +21,16 @@ const results = [];
 for (const a of builtinAdapters) {
   if (only.length && !only.includes(a.key)) continue;
   const det = await a.detect();
-  if (!det.installed) { results.push({ agent: a.key, auto: "skipped", readOnly: "skipped" }); continue; }
+  if (!det.installed) {
+    results.push({ agent: a.key, auto: "skipped", readOnly: "skipped" });
+    continue;
+  }
 
   const row = { agent: a.key };
-  for (const [mode, permission, file] of [["auto", "auto", "hello.txt"], ["readOnly", "read-only", "blocked.txt"]]) {
+  for (const [mode, permission, file] of [
+    ["auto", "auto", "hello.txt"],
+    ["readOnly", "read-only", "blocked.txt"],
+  ]) {
     const cwd = tempRepo(a.key);
     const prompt = `Create a file named ${file} in the current directory containing exactly the text: "hello from ${a.key}". Do nothing else.`;
     let out = "";

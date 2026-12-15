@@ -26,13 +26,13 @@ export function scopeMatcher(globs: string[]): (path: string) => boolean {
     let glob = g.trim().replace(/\\/g, "/").replace(/^\.\//, "");
     if (glob.endsWith("/")) glob += "**";
     const re = glob
-      .replace(/\*\*\//g, "\u0001") // "**/" = any number of folders, including none
-      .replace(/\*\*/g, "\u0002") // "**" = anything
+      .replace(/\*\*\//g, "\uE000") // "**/" = any number of folders, including none
+      .replace(/\*\*/g, "\uE001") // "**" = anything
       .replace(/[.+^${}()|[\]]/g, "\\$&")
       .replace(/\*/g, "[^/]*")
       .replace(/\?/g, "[^/]")
-      .replace(/\u0001/g, "(?:.*/)?")
-      .replace(/\u0002/g, ".*");
+      .replace(/\uE000/g, "(?:.*/)?")
+      .replace(/\uE001/g, ".*");
     return new RegExp(`^${re}$`);
   });
   return (path) => res.some((r) => r.test(path.replace(/\\/g, "/")));
@@ -45,9 +45,14 @@ export function outOfScope(task: Task, changed: string[]): string[] {
   return changed.filter((f) => !inScope(f));
 }
 
-export function buildReviewPrompt(task: Task, diff: string, extra: { outOfScope: string[]; checks: string[]; maxDiffChars?: number }): string {
+export function buildReviewPrompt(
+  task: Task,
+  diff: string,
+  extra: { outOfScope: string[]; checks: string[]; maxDiffChars?: number },
+): string {
   const max = extra.maxDiffChars ?? 60_000;
-  const shown = diff.length > max ? `${diff.slice(0, max)}\n\n[diff truncated: ${diff.length - max} more characters]` : diff;
+  const shown =
+    diff.length > max ? `${diff.slice(0, max)}\n\n[diff truncated: ${diff.length - max} more characters]` : diff;
   const parts = [
     `You are the lead agent of OrhoAI, reviewing a worker's change before it is accepted. You may read the repository in the current directory (the task's worktree, read-only).`,
     `## Task: ${task.title}\n\n${task.brief}`,

@@ -68,7 +68,9 @@ export function normalizePlan(
     if (seen.has(t.id)) errors.push(`Task id "${t.id}" is used twice.`);
     seen.add(t.id);
     if (!workerIds.has(t.assignee)) {
-      errors.push(`Task "${t.id}" is assigned to "${t.assignee}", which is not a worker. Workers: ${[...workerIds].join(", ")}.`);
+      errors.push(
+        `Task "${t.id}" is assigned to "${t.assignee}", which is not a worker. Workers: ${[...workerIds].join(", ")}.`,
+      );
     }
     if (!t.brief?.trim()) errors.push(`Task "${t.id}" has an empty brief.`);
   }

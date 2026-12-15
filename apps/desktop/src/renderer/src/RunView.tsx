@@ -37,8 +37,12 @@ export function RunView({ runId }: { runId: string }) {
   const current = selected && state.tasks[selected] ? state.tasks[selected] : !userPicked && active ? active : tasks[0];
 
   const done = tasks.filter((t) => t.status === "done").length;
-  const integration = state.decisions.map((d) => d.message.match(/^All tasks merged into (\S+?_integration)/)?.[1]).find(Boolean);
-  const integrationError = [...state.decisions].reverse().find((d) => /^(The merged result fails|Merging .* conflicts)/.test(d.message))?.message;
+  const integration = state.decisions
+    .map((d) => d.message.match(/^All tasks merged into (\S+?_integration)/)?.[1])
+    .find(Boolean);
+  const integrationError = [...state.decisions]
+    .reverse()
+    .find((d) => /^(The merged result fails|Merging .* conflicts)/.test(d.message))?.message;
   const failed = state.phase === "finished" && (tasks.some((t) => t.status !== "done") || !!integrationError);
 
   if (!loaded) return <div className="page muted">{t("run.loading")}</div>;
@@ -56,11 +60,17 @@ export function RunView({ runId }: { runId: string }) {
         <div className="run-stats">
           {tasks.length > 0 && state.phase !== "planning" && (
             <div className="progress" title={t("run.tasksDone", { done, total: tasks.length })}>
-              <div className="bar"><div style={{ width: `${(done / tasks.length) * 100}%` }} /></div>
-              <span>{done}/{tasks.length}</span>
+              <div className="bar">
+                <div style={{ width: `${(done / tasks.length) * 100}%` }} />
+              </div>
+              <span>
+                {done}/{tasks.length}
+              </span>
             </div>
           )}
-          <span className="stat" title={t("run.cost")}>{money(state.totalCostUsd)}</span>
+          <span className="stat" title={t("run.cost")}>
+            {money(state.totalCostUsd)}
+          </span>
           {cfg && (
             <button className="chip ghost" onClick={() => window.orho.openPath(cfg.repo)} title={cfg.repo}>
               <IconFolder /> {cfg.sandbox ? "sandbox" : cfg.repo.split(/[\\/]/).pop()}
@@ -75,7 +85,12 @@ export function RunView({ runId }: { runId: string }) {
       </header>
 
       {integration && cfg && <Integration branch={integration} repo={cfg.repo} />}
-      {integrationError && <div className="integration bad"><strong>{t("int.failed")}</strong><span className="muted small">{integrationError.split("\n")[0]}</span></div>}
+      {integrationError && (
+        <div className="integration bad">
+          <strong>{t("int.failed")}</strong>
+          <span className="muted small">{integrationError.split("\n")[0]}</span>
+        </div>
+      )}
 
       <div className={`run-body ${state.phase === "planning" ? "planning" : ""}`}>
         <Chat runId={runId} state={state} busy={busy} />
@@ -109,7 +124,9 @@ export function RunView({ runId }: { runId: string }) {
             </div>
           )}
         </section>
-        {state.phase !== "planning" && current && <Inspector task={current} state={state} color={colorOf[current.assignee ?? ""]} />}
+        {state.phase !== "planning" && current && (
+          <Inspector task={current} state={state} color={colorOf[current.assignee ?? ""]} />
+        )}
       </div>
     </div>
   );
@@ -133,21 +150,36 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
         {state.messages.map((m, i) => (
           <div key={i} className={`msg ${m.role}`}>
             {m.role === "lead" && <div className="msg-who">{t("chat.lead")}</div>}
-            {m.role === "lead" ? <Markdown text={m.text} /> : <div className="md"><p>{m.text}</p></div>}
+            {m.role === "lead" ? (
+              <Markdown text={m.text} />
+            ) : (
+              <div className="md">
+                <p>{m.text}</p>
+              </div>
+            )}
           </div>
         ))}
         {busy && planning && (
           <div className="msg lead thinking">
             <div className="msg-who">{t("chat.lead")}</div>
-            <span className="dots"><i /><i /><i /></span>
+            <span className="dots">
+              <i />
+              <i />
+              <i />
+            </span>
           </div>
         )}
         {decisions.length > 0 && (
           <div className="timeline">
             <div className="side-label">{t("chat.decisions")}</div>
             {decisions.map((d, i) => (
-              <div key={i} className={`tl-item ${/changes requested/.test(d.message) ? "warn" : /approved|merged/.test(d.message) ? "ok" : ""}`}>
-                <span className="tl-time">{new Date(d.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+              <div
+                key={i}
+                className={`tl-item ${/changes requested/.test(d.message) ? "warn" : /approved|merged/.test(d.message) ? "ok" : ""}`}
+              >
+                <span className="tl-time">
+                  {new Date(d.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                </span>
                 <Markdown text={d.message} />
               </div>
             ))}
@@ -180,7 +212,17 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
   );
 }
 
-function Board({ tasks, colorOf, selected, onSelect }: { tasks: Task[]; colorOf: Record<string, string>; selected?: string; onSelect: (id: string) => void }) {
+function Board({
+  tasks,
+  colorOf,
+  selected,
+  onSelect,
+}: {
+  tasks: Task[];
+  colorOf: Record<string, string>;
+  selected?: string;
+  onSelect: (id: string) => void;
+}) {
   const { t: tr } = useI18n();
   // Columns by dependency depth: a task sits one column right of its deepest dependency.
   const columns = useMemo(() => {
@@ -203,18 +245,30 @@ function Board({ tasks, colorOf, selected, onSelect }: { tasks: Task[]; colorOf:
         <div className="column" key={i}>
           <div className="col-head">{i === 0 ? tr("run.start") : tr("run.step", { n: i + 1 })}</div>
           {col.map((t) => (
-            <button key={t.id} className={`task ${t.status} ${selected === t.id ? "selected" : ""}`} onClick={() => onSelect(t.id)}>
+            <button
+              key={t.id}
+              className={`task ${t.status} ${selected === t.id ? "selected" : ""}`}
+              onClick={() => onSelect(t.id)}
+            >
               <div className="task-top">
                 <span className={`status ${t.status}`}>
                   {["running", "verifying", "reviewing"].includes(t.status) && <span className="spinner" />}
                   {tr(`status.${t.status}`)}
                 </span>
-                {t.attempts > 1 && <span className="attempts" title={tr("run.attempts")}>×{t.attempts}</span>}
+                {t.attempts > 1 && (
+                  <span className="attempts" title={tr("run.attempts")}>
+                    ×{t.attempts}
+                  </span>
+                )}
               </div>
               <div className="task-title">{t.title}</div>
               <div className="task-foot">
-                <span className="assignee" style={{ ["--c" as string]: colorOf[t.assignee ?? ""] ?? "#888" }}>{t.assignee}</span>
-                {t.dependsOn.length > 0 && <span className="deps">{tr("run.after", { deps: t.dependsOn.join(", ") })}</span>}
+                <span className="assignee" style={{ ["--c" as string]: colorOf[t.assignee ?? ""] ?? "#888" }}>
+                  {t.assignee}
+                </span>
+                {t.dependsOn.length > 0 && (
+                  <span className="deps">{tr("run.after", { deps: t.dependsOn.join(", ") })}</span>
+                )}
               </div>
             </button>
           ))}
@@ -239,13 +293,19 @@ function Inspector({ task, state, color }: { task: Task; state: RunState; color?
         <span className="swatch" style={{ background: color }} />
         <div className="insp-title">
           <strong>{task.title}</strong>
-          <span className="muted small">{task.id} · {task.assignee} · {t("insp.attempt", { n: Math.max(task.attempts, 1), max: task.maxAttempts })}</span>
+          <span className="muted small">
+            {task.id} · {task.assignee} · {t("insp.attempt", { n: Math.max(task.attempts, 1), max: task.maxAttempts })}
+          </span>
         </div>
         <span className={`status ${task.status}`}>{t(`status.${task.status}`)}</span>
       </div>
       <div className="tabs">
-        <button className={tab === "output" ? "on" : ""} onClick={() => setTab("output")}>{t("insp.output")}</button>
-        <button className={tab === "brief" ? "on" : ""} onClick={() => setTab("brief")}>{t("insp.brief")}</button>
+        <button className={tab === "output" ? "on" : ""} onClick={() => setTab("output")}>
+          {t("insp.output")}
+        </button>
+        <button className={tab === "brief" ? "on" : ""} onClick={() => setTab("brief")}>
+          {t("insp.brief")}
+        </button>
       </div>
       {tab === "output" ? (
         <pre
@@ -264,13 +324,21 @@ function Inspector({ task, state, color }: { task: Task; state: RunState; color?
           {task.scope.length > 0 && (
             <>
               <h4>{t("insp.scope")}</h4>
-              <div className="pills">{task.scope.map((s) => <code key={s}>{s}</code>)}</div>
+              <div className="pills">
+                {task.scope.map((s) => (
+                  <code key={s}>{s}</code>
+                ))}
+              </div>
             </>
           )}
           {task.acceptance.length > 0 && (
             <>
               <h4>{t("insp.acceptance")}</h4>
-              {task.acceptance.map((a) => <pre key={a} className="md-code">{a}</pre>)}
+              {task.acceptance.map((a) => (
+                <pre key={a} className="md-code">
+                  {a}
+                </pre>
+              ))}
             </>
           )}
         </div>
@@ -286,7 +354,9 @@ function Integration({ branch, repo }: { branch: string; repo: string }) {
     <div className="integration">
       <IconBranch />
       <div>
-        <strong>{t("int.merged")} <code>{branch}</code></strong>
+        <strong>
+          {t("int.merged")} <code>{branch}</code>
+        </strong>
         <div className="muted small">{t("int.note")}</div>
       </div>
       <span className="grow" />

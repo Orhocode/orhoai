@@ -6,9 +6,25 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { builtinAdapters } from "../packages/adapters/dist/index.js";
-import { AccountStore, FileEventStore, Scheduler, WorktreeManager, createTaskExecutor, projectRun } from "../packages/core/dist/index.js";
+import {
+  AccountStore,
+  FileEventStore,
+  Scheduler,
+  WorktreeManager,
+  createTaskExecutor,
+  projectRun,
+} from "../packages/core/dist/index.js";
 
-const c = { dim: "\x1b[2m", bold: "\x1b[1m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", magenta: "\x1b[35m", reset: "\x1b[0m" };
+const c = {
+  dim: "\x1b[2m",
+  bold: "\x1b[1m",
+  green: "\x1b[32m",
+  red: "\x1b[31m",
+  yellow: "\x1b[33m",
+  cyan: "\x1b[36m",
+  magenta: "\x1b[35m",
+  reset: "\x1b[0m",
+};
 const [builder, tester] = (process.env.ORHOAI_DEMO_AGENTS ?? "claude-code,antigravity").split(",");
 
 const repo = mkdtempSync(join(tmpdir(), "orhoai-demo-"));
@@ -29,14 +45,22 @@ const agents = [
 const base = { runId, scope: [], dependsOn: [], status: "queued", attempts: 0, maxAttempts: 2 };
 const tasks = [
   {
-    ...base, id: "math", title: "Create math.js", assignee: "builder",
+    ...base,
+    id: "math",
+    title: "Create math.js",
+    assignee: "builder",
     brief: "Create math.js (CommonJS) exporting add(a, b) and multiply(a, b). Nothing else.",
     scope: ["math.js"],
     acceptance: [`node -e "const m=require('./math.js');process.exit(m.add(2,3)===5&&m.multiply(4,5)===20?0:1)"`],
   },
   {
-    ...base, id: "tests", title: "Test math.js", assignee: "tester", dependsOn: ["math"],
-    brief: "math.js exports add and multiply. Write math.test.js using node:test and node:assert that tests both. Do not change math.js.",
+    ...base,
+    id: "tests",
+    title: "Test math.js",
+    assignee: "tester",
+    dependsOn: ["math"],
+    brief:
+      "math.js exports add and multiply. Write math.test.js using node:test and node:assert that tests both. Do not change math.js.",
     scope: ["math.test.js"],
     acceptance: ["node --test math.test.js"],
   },
@@ -56,7 +80,9 @@ store.subscribe(({ event: e }) => {
   const t = new Date().toLocaleTimeString();
   if (e.type === "task.status") {
     const col = e.status === "done" ? c.green : e.status === "failed" ? c.red : c.bold;
-    console.log(`\n${c.dim}${t}${c.reset} ${col}■ ${e.taskId}: ${e.status}${c.reset}${e.reason ? ` ${c.dim}(${e.reason.split("\n")[0]})${c.reset}` : ""}`);
+    console.log(
+      `\n${c.dim}${t}${c.reset} ${col}■ ${e.taskId}: ${e.status}${c.reset}${e.reason ? ` ${c.dim}(${e.reason.split("\n")[0]})${c.reset}` : ""}`,
+    );
   } else if (e.type === "lead.decision") {
     console.log(`${c.dim}${t} → ${e.message}${c.reset}`);
   } else if (e.type === "agent.output") {
@@ -65,14 +91,26 @@ store.subscribe(({ event: e }) => {
 });
 
 const s = new Scheduler({
-  runId, store, tasks, limits: { concurrency: 2 },
-  execute: createTaskExecutor({ runId, store, worktrees, agents, adapters: builtinAdapters, accounts: new AccountStore(), agentTimeoutMs: 5 * 60_000 }),
+  runId,
+  store,
+  tasks,
+  limits: { concurrency: 2 },
+  execute: createTaskExecutor({
+    runId,
+    store,
+    worktrees,
+    agents,
+    adapters: builtinAdapters,
+    accounts: new AccountStore(),
+    agentTimeoutMs: 5 * 60_000,
+  }),
 });
 const r = await s.run();
 const state = projectRun(runId, store.read(runId));
 
 console.log(`\n${c.bold}Result: ${r.status === "done" ? c.green : c.red}${r.status}${c.reset}`);
-for (const t of r.tasks) console.log(`  ${t.id.padEnd(6)} ${t.status.padEnd(9)} attempts ${t.attempts}   branch orhoai/${runId}/${t.id}`);
+for (const t of r.tasks)
+  console.log(`  ${t.id.padEnd(6)} ${t.status.padEnd(9)} attempts ${t.attempts}   branch orhoai/${runId}/${t.id}`);
 console.log(`  events logged: ${state.lastSeq}`);
 if (r.status === "done") {
   console.log(`\n${c.bold}math.test.js written by ${tester}:${c.reset}`);

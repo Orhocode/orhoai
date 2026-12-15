@@ -50,7 +50,10 @@ export async function captureDocs(win: BrowserWindow, outDir: string): Promise<v
   await sleep(25_000);
   await shot("running.png");
 
-  await waitFor("!!document.querySelector('.integration') || document.querySelectorAll('.task.failed').length > 0", 30 * 60_000);
+  await waitFor(
+    "!!document.querySelector('.integration') || document.querySelectorAll('.task.failed').length > 0",
+    30 * 60_000,
+  );
   await shot("finished.png");
   app.quit();
 }

@@ -87,7 +87,8 @@ export class WorktreeManager {
   commitAll(w: Worktree, message: string, author = "OrhoAI agent <orhoai@localhost>"): string | undefined {
     git(w.path, ["add", "-A"]);
     if (!git(w.path, ["status", "--porcelain"])) return undefined;
-    const [, name, email] = author.match(/^(.*?)\s*<(.+)>$/) ?? [, author, "orhoai@localhost"];
+    const m = author.match(/^(.*?)\s*<(.+)>$/);
+    const [name, email] = m ? [m[1], m[2]] : [author, "orhoai@localhost"];
     git(w.path, ["-c", `user.name=${name}`, "-c", `user.email=${email}`, "commit", "-q", "-m", message]);
     return git(w.path, ["rev-parse", "HEAD"]);
   }

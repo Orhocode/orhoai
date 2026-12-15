@@ -8,10 +8,7 @@ export function changedFiles(cwd: string): string[] {
   // Compare content, not file stats: with core.autocrlf=true, a file an agent rewrites
   // with LF endings shows as modified in `git status` although `git diff` (which applies
   // the line-ending filter) sees no change.
-  const run = (args: string[]) =>
-    execFileSync("git", args, { cwd, encoding: "utf8" })
-      .split("\0")
-      .filter(Boolean);
+  const run = (args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).split("\0").filter(Boolean);
   const tracked = run(["diff", "--name-only", "-z", "HEAD"]);
   const untracked = run(["ls-files", "--others", "--exclude-standard", "-z"]);
   return [...new Set([...tracked, ...untracked])];

@@ -1,7 +1,17 @@
 import type { SVGProps } from "react";
 
 const base = (d: string) => (p: SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...p}>
+  <svg
+    viewBox="0 0 24 24"
+    width="16"
+    height="16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    {...p}
+  >
     <path d={d} />
   </svg>
 );
@@ -13,7 +23,9 @@ export const IconCheck = base("M5 13l4 4L19 7");
 export const IconStop = base("M7 7h10v10H7z");
 export const IconFolder = base("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z");
 export const IconCopy = base("M9 9h10v10H9zM5 15V5h10");
-export const IconBranch = base("M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9");
+export const IconBranch = base(
+  "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9",
+);
 export const IconSpark = base("M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z");
 export const IconTrash = base("M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3");
 

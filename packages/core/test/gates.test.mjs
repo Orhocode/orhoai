@@ -15,7 +15,10 @@ test("passes when every command exits 0", async () => {
 });
 
 test("stops at the first failure and describes it", async () => {
-  const g = await runGate(['node -e "console.error(\'expected 3 got 4\'); process.exit(2)"', 'node -e "console.log(9)"'], dir());
+  const g = await runGate(
+    ["node -e \"console.error('expected 3 got 4'); process.exit(2)\"", 'node -e "console.log(9)"'],
+    dir(),
+  );
   assert.equal(g.ok, false);
   assert.equal(g.results.length, 1);
   assert.equal(g.results[0].exitCode, 2);

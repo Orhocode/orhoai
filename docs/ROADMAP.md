@@ -1,7 +1,8 @@
 # Roadmap
 
 ## Phase 1 — Foundation (end-to-end loop)
-- [ ] Monorepo, CI, lint, test setup
+
+- [x] Monorepo, CI, lint (ESLint + Prettier), tests (node:test)
 - [x] Adapters: Claude Code, Codex, Antigravity CLI, Gemini CLI (headless) + detection
 - [x] Multiple accounts per agent and account switching
 - [x] Event store (append-only JSONL, SQLite later) and run projection
@@ -17,6 +18,7 @@
 - [x] Team settings and `orhoai.config.json`
 
 ## Phase 2 — Quality & control
+
 - [ ] Diff review with inline comments back to agents
 - [ ] Lead review and reassign on failure
 - [ ] Budgets, cost/token tracking, quota detection and account switching
@@ -26,12 +28,14 @@
 - [ ] Interactive PTY panes, split view, command palette
 
 ## Phase 3 — Ecosystem
+
 - [ ] More adapters: Aider, OpenCode, Ollama, Cursor CLI, Kimi, Qwen Code, …
 - [ ] Plugin system (adapters, panels, themes)
 - [ ] Embedded browser pane
 - [ ] Scheduled runs and webhook triggers (GitHub, Slack)
 
 ## Phase 4 — Anywhere
+
 - [ ] Remote hosts (SSH, cloud VMs)
 - [ ] Mobile companion: notifications and approvals
 - [ ] Multi-repo runs

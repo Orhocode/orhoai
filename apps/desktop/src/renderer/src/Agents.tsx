@@ -13,14 +13,22 @@ export function Agents() {
     <section>
       <header className="row">
         <h1>{t("agents.title")}</h1>
-        <button className="btn ghost" onClick={() => { setAgents(null); load(); }}>{t("agents.refresh")}</button>
+        <button
+          className="btn ghost"
+          onClick={() => {
+            setAgents(null);
+            load();
+          }}
+        >
+          {t("agents.refresh")}
+        </button>
       </header>
-      <p className="muted">
-        {t("agents.lede")}
-      </p>
+      <p className="muted">{t("agents.lede")}</p>
       {!agents && <p className="muted">{t("agents.detecting")}</p>}
       <div className="stack">
-        {agents?.map((a) => <AgentCard key={a.key} agent={a} reload={load} />)}
+        {agents?.map((a) => (
+          <AgentCard key={a.key} agent={a} reload={load} />
+        ))}
       </div>
     </section>
   );
@@ -36,15 +44,13 @@ function AgentCard({ agent, reload }: { agent: AgentView; reload: () => void }) 
           <strong>{agent.displayName}</strong> <code>{agent.key}</code>
           <div className="muted small">{agent.version ?? "—"}</div>
         </div>
-        <span className={agent.installed ? "pill ok" : "pill off"}>{agent.installed ? t("agents.installed") : t("agents.notFound")}</span>
+        <span className={agent.installed ? "pill ok" : "pill off"}>
+          {agent.installed ? t("agents.installed") : t("agents.notFound")}
+        </span>
       </div>
       {agent.installed && (
         <>
-          {agent.accountMode === "single" && (
-            <p className="muted small">
-              {t("agents.single")}
-            </p>
-          )}
+          {agent.accountMode === "single" && <p className="muted small">{t("agents.single")}</p>}
           <div className="accounts">
             {agent.accounts.map((acc) => (
               <AccountRow key={acc.id} agent={agent} account={acc} reload={reload} />
@@ -52,13 +58,25 @@ function AgentCard({ agent, reload }: { agent: AgentView; reload: () => void }) 
           </div>
           <div className="row left">
             {agent.accountMode === "isolated" && !adding && (
-              <button className="btn ghost" onClick={() => setAdding(true)}>{t("agents.add")}</button>
+              <button className="btn ghost" onClick={() => setAdding(true)}>
+                {t("agents.add")}
+              </button>
             )}
             {agent.accountMode === "single" && (
-              <button className="btn ghost" onClick={() => window.orho.switchSignIn(agent.key)}>{t("agents.switch")}</button>
+              <button className="btn ghost" onClick={() => window.orho.switchSignIn(agent.key)}>
+                {t("agents.switch")}
+              </button>
             )}
           </div>
-          {adding && <AddAccount agent={agent} done={() => { setAdding(false); reload(); }} />}
+          {adding && (
+            <AddAccount
+              agent={agent}
+              done={() => {
+                setAdding(false);
+                reload();
+              }}
+            />
+          )}
         </>
       )}
     </div>
@@ -72,7 +90,10 @@ function AccountRow({ agent, account, reload }: { agent: AgentView; account: Acc
   const active = agent.activeAccountId === account.id;
   const check = () => {
     setChecking(true);
-    window.orho.authStatus(agent.key, account.id).then((s) => { setStatus(s); setChecking(false); });
+    window.orho.authStatus(agent.key, account.id).then((s) => {
+      setStatus(s);
+      setChecking(false);
+    });
   };
   useEffect(check, [agent.key, account.id]);
   return (
@@ -87,19 +108,37 @@ function AccountRow({ agent, account, reload }: { agent: AgentView; account: Acc
         />
         <span>
           <strong>{account.isDefault ? t("agents.defaultSignIn") : account.label}</strong>
-          {account.model && <span className="muted small"> · {t("agents.model")} {account.model}</span>}
+          {account.model && (
+            <span className="muted small">
+              {" "}
+              · {t("agents.model")} {account.model}
+            </span>
+          )}
           <div className="muted small">
-            {checking ? t("agents.checking") : status ? (status.loggedIn ? `${t("agents.signedIn")}${status.detail ? ` · ${status.detail}` : ""}` : t("agents.notSignedIn")) : ""}
+            {checking
+              ? t("agents.checking")
+              : status
+                ? status.loggedIn
+                  ? `${t("agents.signedIn")}${status.detail ? ` · ${status.detail}` : ""}`
+                  : t("agents.notSignedIn")
+                : ""}
           </div>
         </span>
       </label>
       <div className="row right">
         {status && !status.loggedIn && agent.accountMode === "isolated" && (
-          <button className="btn" onClick={() => window.orho.signIn(agent.key, account.id)}>{t("agents.signIn")}</button>
+          <button className="btn" onClick={() => window.orho.signIn(agent.key, account.id)}>
+            {t("agents.signIn")}
+          </button>
         )}
-        <button className="btn ghost" onClick={check}>{t("agents.check")}</button>
+        <button className="btn ghost" onClick={check}>
+          {t("agents.check")}
+        </button>
         {!account.isDefault && (
-          <button className="btn ghost danger" onClick={() => window.orho.removeAccount(account.id).then((ok) => ok && reload())}>
+          <button
+            className="btn ghost danger"
+            onClick={() => window.orho.removeAccount(account.id).then((ok) => ok && reload())}
+          >
             {t("agents.remove")}
           </button>
         )}
@@ -121,8 +160,12 @@ function AddAccount({ agent, done }: { agent: AgentView; done: () => void }) {
     <div className="add">
       <input placeholder={t("agents.name")} value={label} onChange={(e) => setLabel(e.target.value)} />
       <input placeholder={t("agents.defaultModel")} value={model} onChange={(e) => setModel(e.target.value)} />
-      <button className="btn" disabled={!label.trim()} onClick={add}>{t("agents.addSignIn")}</button>
-      <button className="btn ghost" onClick={done}>{t("agents.cancel")}</button>
+      <button className="btn" disabled={!label.trim()} onClick={add}>
+        {t("agents.addSignIn")}
+      </button>
+      <button className="btn ghost" onClick={done}>
+        {t("agents.cancel")}
+      </button>
     </div>
   );
 }

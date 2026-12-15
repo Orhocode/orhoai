@@ -10,7 +10,11 @@ const isolated = {
   displayName: "Claude Code",
   accounts: { mode: "isolated", envVar: "CLAUDE_CONFIG_DIR", loginCommand: [], logoutCommand: [] },
 };
-const single = { key: "antigravity", displayName: "Antigravity CLI", accounts: { mode: "single", loginCommand: [], logoutCommand: [] } };
+const single = {
+  key: "antigravity",
+  displayName: "Antigravity CLI",
+  accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
+};
 const store = () => new AccountStore(mkdtempSync(join(tmpdir(), "orhoai-acc-")));
 
 test("default account adds no environment", () => {

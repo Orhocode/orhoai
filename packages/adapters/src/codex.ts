@@ -27,8 +27,12 @@ export const codex: AgentAdapter = {
       const f = join(dir, "models_cache.json");
       if (!existsSync(f)) return [];
       try {
-        const data = JSON.parse(readFileSync(f, "utf8")) as { models?: { slug: string; display_name?: string; visibility?: string }[] };
-        return (data.models ?? []).filter((m) => m.visibility === "list").map((m) => ({ id: m.slug, label: m.display_name ?? m.slug }));
+        const data = JSON.parse(readFileSync(f, "utf8")) as {
+          models?: { slug: string; display_name?: string; visibility?: string }[];
+        };
+        return (data.models ?? [])
+          .filter((m) => m.visibility === "list")
+          .map((m) => ({ id: m.slug, label: m.display_name ?? m.slug }));
       } catch {
         return [];
       }
@@ -39,8 +43,15 @@ export const codex: AgentAdapter = {
   },
   async authStatus(env) {
     const r = await capture("codex", ["login", "status"], env);
-    const line = r.out.split("\n").filter((l) => !l.startsWith("WARNING")).join(" ").trim();
-    return { loggedIn: r.code === 0 && /logged in/i.test(line) && !/not logged in/i.test(line), detail: line || undefined };
+    const line = r.out
+      .split("\n")
+      .filter((l) => !l.startsWith("WARNING"))
+      .join(" ")
+      .trim();
+    return {
+      loggedIn: r.code === 0 && /logged in/i.test(line) && !/not logged in/i.test(line),
+      detail: line || undefined,
+    };
   },
   run(req, onOutput) {
     const args = ["exec", "--skip-git-repo-check"];

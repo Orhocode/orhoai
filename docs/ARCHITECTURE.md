@@ -33,7 +33,7 @@
 
 ## 3. Lifecycle of a run
 
-1. **Plan** — The user chats with the lead agent in *planning mode* (read-only access to
+1. **Plan** — The user chats with the lead agent in _planning mode_ (read-only access to
    the repo). The lead asks clarifying questions, then emits a structured `Plan`:
    tasks with `brief`, `scope`, `acceptance`, `dependsOn` and a suggested `assignee`.
 2. **Approve** — The plan is shown as an editable task tree. Nothing executes until the
@@ -54,23 +54,24 @@
 ## 4. Components
 
 ### 4.1 Adapters (`@orhoai/adapters`)
+
 One file per agent implementing `AgentAdapter`:
 
 ```ts
 interface AgentAdapter {
-  key: string;                 // "claude-code"
+  key: string; // "claude-code"
   displayName: string;
   detect(): Promise<{ installed: boolean; version?: string }>;
   run(req: AgentRunRequest, onOutput: (chunk: string) => void): Promise<AgentRunResult>;
 }
 ```
 
-| Agent | Headless command | Permission mapping |
-|---|---|---|
-| Claude Code | `claude -p` | `--permission-mode plan / acceptEdits` |
-| Codex | `codex exec` | `--sandbox read-only / workspace-write` |
-| Antigravity CLI | `agy -p` | `--mode plan --sandbox` / `--mode accept-edits`, `--dangerously-skip-permissions` for auto |
-| Gemini CLI | `gemini -p` | `--yolo` for auto |
+| Agent           | Headless command | Permission mapping                                                                         |
+| --------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| Claude Code     | `claude -p`      | `--permission-mode plan / acceptEdits`                                                     |
+| Codex           | `codex exec`     | `--sandbox read-only / workspace-write`                                                    |
+| Antigravity CLI | `agy -p`         | `--mode plan --sandbox` / `--mode accept-edits`, `--dangerously-skip-permissions` for auto |
+| Gemini CLI      | `gemini -p`      | `--yolo` for auto                                                                          |
 
 **Verified on Windows (2026-12-15)** with `pnpm verify:adapters`: Claude Code, Codex and
 Antigravity CLI can write in `auto` and are blocked in `read-only`.
@@ -85,24 +86,26 @@ instead of headless mode. Usage/cost is parsed from structured output where a CL
 it (e.g. JSON output modes).
 
 ### 4.1a Accounts
+
 Users often have several subscriptions (work / personal, free / paid) and switch between
 them. OrhoAI stores **account profiles** in `~/.orhoai/accounts.json` (or `$ORHOAI_HOME`).
 A profile is only a label, an optional default model (plans differ in which models they
 allow) and a config directory. **OrhoAI never sees passwords or tokens**: "Sign in" opens
 a terminal running the CLI's own login with the profile's environment.
 
-| Agent | Account support | How |
-|---|---|---|
-| Claude Code | many, side by side | `CLAUDE_CONFIG_DIR=<profile dir>`, `claude auth login` |
-| Codex | many, side by side | `CODEX_HOME=<profile dir>`, `codex login` |
-| Antigravity CLI | one per computer | sign-in lives in the OS credential store; switch = `agy logout` + `agy login` |
-| Gemini CLI | one per computer | not verified yet |
+| Agent           | Account support    | How                                                                           |
+| --------------- | ------------------ | ----------------------------------------------------------------------------- |
+| Claude Code     | many, side by side | `CLAUDE_CONFIG_DIR=<profile dir>`, `claude auth login`                        |
+| Codex           | many, side by side | `CODEX_HOME=<profile dir>`, `codex login`                                     |
+| Antigravity CLI | one per computer   | sign-in lives in the OS credential store; switch = `agy logout` + `agy login` |
+| Gemini CLI      | one per computer   | not verified yet                                                              |
 
-Each agent has an *active account* (default: the CLI's own sign-in). Runs use the active
+Each agent has an _active account_ (default: the CLI's own sign-in). Runs use the active
 account's environment and model unless a task overrides them. This is also the basis for
 Phase 2's quota-aware switching: when an account hits its limit, move to the next one.
 
 ### 4.2 Lead agent
+
 Any adapter with `ask()` (structured, read-only answers against a JSON schema) can lead.
 Claude Code (`--output-format json --json-schema --permission-mode plan
 --strict-mcp-config`) and Antigravity (`--output-format json --json-schema --mode plan
@@ -144,6 +147,7 @@ drive OrhoAI: `start_run` and `send_message` (they wait for the lead's answer),
 run-level on purpose: the lead stays in charge of dispatching and reviewing tasks.
 
 ### 4.3 Scheduler
+
 `Scheduler` runs an approved task graph:
 
 - The graph is validated first: unknown dependencies and cycles are rejected.
@@ -151,7 +155,7 @@ run-level on purpose: the lead stays in charge of dispatching and reviewing task
   to a global `concurrency` limit and optional per-agent limits (e.g. `{ codex: 1 }` for a
   rate-limited plan).
 - Each attempt is delegated to an injected `execute(task, { attempt, previousFailure,
-  signal })` (worktree + adapter + gate in a real run). A failed or thrown attempt is
+signal })` (worktree + adapter + gate in a real run). A failed or thrown attempt is
   retried with the failure reason, up to `maxAttempts`.
 - A task out of attempts fails, and every task depending on it (transitively) is
   cancelled; independent tasks keep running.
@@ -162,6 +166,7 @@ run-level on purpose: the lead stays in charge of dispatching and reviewing task
 The selection logic (`pickTasks`) is pure and unit-tested on its own.
 
 ### 4.4 Worktree manager
+
 `WorktreeManager` gives every task its own git worktree on branch `orhoai/<run>/<task>`,
 so agents never touch each other's files or the user's checkout.
 
@@ -181,6 +186,7 @@ so agents never touch each other's files or the user's checkout.
   worktrees of tasks that are no longer active, keeping their branches.
 
 ### 4.5 Gates and the task executor
+
 `runGate(commands, cwd)` runs acceptance commands in the task's worktree through the
 shell, in order, stopping at the first failure, with a per-command timeout (process tree
 killed on Windows). `describeGateFailure` turns the failing command and the tail of its
@@ -218,14 +224,17 @@ Antigravity does not read stdin, but it is a native binary, so a multi-line `-p=
 argument passes intact.
 
 ### 4.6 Budget & quotas
+
 Per-run and per-agent limits (USD, tokens, wall time, attempts). When a CLI hits its
 subscription limit, the lead can reassign to another agent.
 
 ### 4.7 Approvals
+
 Actions classified as risky (push, delete, dependency install, network access outside
 an allowlist, merging to the default branch) pause and enter the approval queue.
 
 ### 4.8 Event store
+
 Append-only. Every state change is an `OrhoEvent` (see `@orhoai/shared`), stored with a
 gap-free per-run sequence number. The UI is a projection of the event stream
 (`projectRun` for a full replay, `applyEvent` to fold events as they stream in), so runs
@@ -238,19 +247,20 @@ planned behind the same `EventStore` interface once core runs in its own Node pr
 rebuilding per platform).
 
 ### 4.9 Project memory
+
 `.orhoai/memory/` in the repo: typed notes (decision, pattern, warning, lesson) with an
 index injected into agent prompts. Committed with the code, so it travels with the repo.
 
 ## 5. Desktop app
 
-| Screen | Purpose |
-|---|---|
-| **Planning chat** | Talk with the lead; plan preview builds up on the side |
-| **Plan editor** | Task tree: edit briefs, scope, acceptance, assignee; approve |
-| **Control room** | Task graph with live status, lanes, cost meters, decisions queue, kill switch |
-| **Agent pane** | Live terminal or chat view of one agent; send messages mid-run |
-| **Diff review** | Per-task diff, gate output, inline comments sent back to the agent |
-| **Settings** | Agents (detected CLIs), roles, permissions, budgets, gates |
+| Screen            | Purpose                                                                       |
+| ----------------- | ----------------------------------------------------------------------------- |
+| **Planning chat** | Talk with the lead; plan preview builds up on the side                        |
+| **Plan editor**   | Task tree: edit briefs, scope, acceptance, assignee; approve                  |
+| **Control room**  | Task graph with live status, lanes, cost meters, decisions queue, kill switch |
+| **Agent pane**    | Live terminal or chat view of one agent; send messages mid-run                |
+| **Diff review**   | Per-task diff, gate output, inline comments sent back to the agent            |
+| **Settings**      | Agents (detected CLIs), roles, permissions, budgets, gates                    |
 
 Stack: Electron + React + TypeScript, xterm.js terminals, Monaco diff editor,
 IPC events typed from `@orhoai/shared`.
@@ -277,7 +287,7 @@ A repository can carry its team in **`orhoai.config.json`** at its root
 
 The format is JSON on purpose: reading a project config must never execute code from the
 repository. A new run uses the repository's config if present, otherwise the last team
-used (`~/.orhoai/team.json`). In the app, *Save as project default* writes the file after
+used (`~/.orhoai/team.json`). In the app, _Save as project default_ writes the file after
 asking; commit it to share the team.
 
 `RunManager` (core) owns runs for any front end (desktop app, `pnpm orho`, MCP server):

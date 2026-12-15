@@ -4,7 +4,9 @@
   "license": "MIT",
   "type": "module",
   "description": "MCP server that lets any MCP-capable agent drive OrhoAI runs.",
-  "bin": { "orhoai-mcp": "dist/main.js" },
+  "bin": {
+    "orhoai-mcp": "dist/main.js"
+  },
   "main": "dist/server.js",
   "types": "dist/server.d.ts",
   "scripts": {

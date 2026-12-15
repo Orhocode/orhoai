@@ -80,9 +80,16 @@ export class RunManager {
 
   config(runId: string): RunConfig {
     if (!this.exists(runId)) throw new Error(`No run ${runId}`);
-    const raw = JSON.parse(readFileSync(this.configPath(runId), "utf8")) as RunConfig & { workers: (AgentProfile | TeamConfig["workers"][number])[] };
+    const raw = JSON.parse(readFileSync(this.configPath(runId), "utf8")) as RunConfig & {
+      workers: (AgentProfile | TeamConfig["workers"][number])[];
+    };
     // Runs created before team configs existed have no gates / maxAttempts.
-    return { ...DEFAULT_TEAM, ...raw, gates: raw.gates ?? [], maxAttempts: raw.maxAttempts ?? DEFAULT_TEAM.maxAttempts };
+    return {
+      ...DEFAULT_TEAM,
+      ...raw,
+      gates: raw.gates ?? [],
+      maxAttempts: raw.maxAttempts ?? DEFAULT_TEAM.maxAttempts,
+    };
   }
 
   adapter(key: string): AgentAdapter {
@@ -133,7 +140,9 @@ export class RunManager {
   /** The team last used to start a run (the default team before that). */
   lastTeam(): TeamConfig {
     const f = join(this.home, "team.json");
-    return existsSync(f) ? { ...DEFAULT_TEAM, ...(JSON.parse(readFileSync(f, "utf8")) as Partial<TeamConfig>) } : DEFAULT_TEAM;
+    return existsSync(f)
+      ? { ...DEFAULT_TEAM, ...(JSON.parse(readFileSync(f, "utf8")) as Partial<TeamConfig>) }
+      : DEFAULT_TEAM;
   }
 
   /**
@@ -159,7 +168,10 @@ export class RunManager {
     const repo = mkdtempSync(join(tmpdir(), "orhoai-sandbox-"));
     const git = (...a: string[]) => execFileSync("git", a, { cwd: repo });
     git("init", "-q", "-b", "main");
-    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "sandbox", private: true, scripts: { test: "node --test" } }, null, 2) + "\n");
+    writeFileSync(
+      join(repo, "package.json"),
+      JSON.stringify({ name: "sandbox", private: true, scripts: { test: "node --test" } }, null, 2) + "\n",
+    );
     git("add", ".");
     git("-c", "user.name=OrhoAI", "-c", "user.email=orhoai@localhost", "commit", "-qm", "init");
     return repo;
@@ -184,7 +196,10 @@ export class RunManager {
     const base = input.team ? { ...this.teamFor(input.repo).team, ...input.team } : this.teamFor(input.repo).team;
     const { team, errors } = this.checkTeam(base);
     if (!team) throw new Error(errors.join(" "));
-    const runId = `run-${new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14)}-${Math.random().toString(36).slice(2, 6)}`;
+    const runId = `run-${new Date()
+      .toISOString()
+      .replace(/[-:T.Z]/g, "")
+      .slice(0, 14)}-${Math.random().toString(36).slice(2, 6)}`;
     const cfg: RunConfig = { ...team, runId, repo, sandbox: !input.repo };
     writeFileSync(this.configPath(runId), JSON.stringify(cfg, null, 2));
     writeFileSync(join(this.home, "team.json"), JSON.stringify(team, null, 2));

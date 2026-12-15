@@ -70,9 +70,14 @@ export class Orchestrator {
   async execute(): Promise<RunOutcome> {
     const s = projectRun(this.o.runId, this.o.store.read(this.o.runId));
     if (s.phase === "planning") throw new Error("Approve the plan first.");
-    const tasks = Object.values(s.tasks).map((t) => ({ ...t, status: t.status === "draft" ? "queued" : t.status })) as Task[];
+    const tasks = Object.values(s.tasks).map((t) => ({
+      ...t,
+      status: t.status === "draft" ? "queued" : t.status,
+    })) as Task[];
     const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: this.o.worktrees.repo, encoding: "utf8" }).trim();
-    this.decide(`Starting ${tasks.length} task(s) from ${base.slice(0, 8)} with up to ${this.o.limits.concurrency} in parallel.`);
+    this.decide(
+      `Starting ${tasks.length} task(s) from ${base.slice(0, 8)} with up to ${this.o.limits.concurrency} in parallel.`,
+    );
 
     const inner = createTaskExecutor({
       runId: this.o.runId,
@@ -135,7 +140,10 @@ export class Orchestrator {
    * that passed vacuously, e.g. tests that skipped because the code they test was not
    * there yet).
    */
-  private async integrate(tasks: Task[], base: string): Promise<Pick<RunOutcome, "integrationBranch" | "integrationError">> {
+  private async integrate(
+    tasks: Task[],
+    base: string,
+  ): Promise<Pick<RunOutcome, "integrationBranch" | "integrationError">> {
     const wt = this.o.worktrees.create(this.o.runId, INTEGRATION, base);
     for (const t of topoOrder(tasks)) {
       const branch = WorktreeManager.branchName(this.o.runId, t.id);
@@ -168,7 +176,9 @@ export class Orchestrator {
         return { integrationBranch: wt.branch, integrationError: error };
       }
     }
-    this.decide(`All tasks merged into ${wt.branch} and all checks pass on the merged result. Review it and merge it into your branch, or open a pull request.`);
+    this.decide(
+      `All tasks merged into ${wt.branch} and all checks pass on the merged result. Review it and merge it into your branch, or open a pull request.`,
+    );
     return { integrationBranch: wt.branch };
   }
 }

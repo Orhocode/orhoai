@@ -17,7 +17,8 @@ pnpm typecheck
    discuss your idea first for anything large.
 2. Fork, create a branch (`feat/...`, `fix/...`, `docs/...`).
 3. Keep PRs focused; include tests for logic in `packages/core`.
-4. Make sure `pnpm typecheck` (and tests, once added) pass.
+4. Make sure `pnpm typecheck`, `pnpm test`, `pnpm lint` and `pnpm format:check` pass
+   (`pnpm format` fixes formatting).
 5. Open a PR using the template.
 
 ## Adding an agent adapter

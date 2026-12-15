@@ -60,10 +60,13 @@ function runOne(command: string, cwd: string, opts: GateOptions): Promise<GateCo
         spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true });
       } else child.kill("SIGKILL");
     };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      kill();
-    }, opts.timeoutMs ?? 10 * 60_000);
+    const timer = setTimeout(
+      () => {
+        timedOut = true;
+        kill();
+      },
+      opts.timeoutMs ?? 10 * 60_000,
+    );
     opts.signal?.addEventListener("abort", kill, { once: true });
     child.stdout?.on("data", append);
     child.stderr?.on("data", append);

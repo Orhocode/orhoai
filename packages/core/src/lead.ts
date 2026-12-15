@@ -34,8 +34,18 @@ export interface PlanningOptions {
   now?: () => string;
 }
 
-export function buildLeadPrompt(o: { workers: AgentProfile[]; adapters?: string[] }, messages: { role: string; text: string }[], current?: Plan, fix?: string[]): string {
-  const workers = o.workers.map((w) => `- \`${w.id}\`: ${w.displayName} (agent: ${w.adapter}${w.model ? `, model ${w.model}` : ""}, ${w.permission})`).join("\n");
+export function buildLeadPrompt(
+  o: { workers: AgentProfile[]; adapters?: string[] },
+  messages: { role: string; text: string }[],
+  current?: Plan,
+  fix?: string[],
+): string {
+  const workers = o.workers
+    .map(
+      (w) =>
+        `- \`${w.id}\`: ${w.displayName} (agent: ${w.adapter}${w.model ? `, model ${w.model}` : ""}, ${w.permission})`,
+    )
+    .join("\n");
   const parts = [
     `You are the lead agent of OrhoAI. You plan software work with the user, then worker agents carry it out in separate git worktrees while you supervise.`,
     `## How to plan
@@ -48,9 +58,17 @@ export function buildLeadPrompt(o: { workers: AgentProfile[]; adapters?: string[
 - Reply in the user's language.`,
     `## Workers\n${workers}`,
   ];
-  if (current) parts.push(`## Current plan (revise it if the user asks for changes)\n\`\`\`json\n${JSON.stringify({ goal: current.goal, tasks: current.tasks.map(({ id, title, brief, scope, acceptance, dependsOn, assignee }) => ({ id, title, brief, scope, acceptance, dependsOn, assignee })) }, null, 2)}\n\`\`\``);
-  parts.push(`## Conversation\n${messages.map((m) => `**${m.role === "user" ? "User" : "Lead"}:** ${m.text}`).join("\n\n")}`);
-  if (fix?.length) parts.push(`## Your last plan was invalid. Fix these problems and answer again:\n${fix.map((e) => `- ${e}`).join("\n")}`);
+  if (current)
+    parts.push(
+      `## Current plan (revise it if the user asks for changes)\n\`\`\`json\n${JSON.stringify({ goal: current.goal, tasks: current.tasks.map(({ id, title, brief, scope, acceptance, dependsOn, assignee }) => ({ id, title, brief, scope, acceptance, dependsOn, assignee })) }, null, 2)}\n\`\`\``,
+    );
+  parts.push(
+    `## Conversation\n${messages.map((m) => `**${m.role === "user" ? "User" : "Lead"}:** ${m.text}`).join("\n\n")}`,
+  );
+  if (fix?.length)
+    parts.push(
+      `## Your last plan was invalid. Fix these problems and answer again:\n${fix.map((e) => `- ${e}`).join("\n")}`,
+    );
   return parts.join("\n\n");
 }
 
@@ -69,7 +87,8 @@ export interface PlanningResult {
  */
 export class PlanningSession {
   constructor(private o: PlanningOptions) {
-    if (!o.lead.adapter.ask) throw new Error(`${o.lead.adapter.displayName} cannot be the lead (no structured answers).`);
+    if (!o.lead.adapter.ask)
+      throw new Error(`${o.lead.adapter.displayName} cannot be the lead (no structured answers).`);
   }
 
   private now() {
@@ -86,7 +105,13 @@ export class PlanningSession {
   async send(text: string, signal?: AbortSignal): Promise<PlanningResult> {
     const state = projectRun(this.o.runId, this.o.store.read(this.o.runId));
     if (state.phase !== "planning") throw new Error("The plan is already approved.");
-    this.o.store.append(this.o.runId, { type: "chat.message", runId: this.o.runId, role: "user", text, at: this.now() });
+    this.o.store.append(this.o.runId, {
+      type: "chat.message",
+      runId: this.o.runId,
+      role: "user",
+      text,
+      at: this.now(),
+    });
     return this.turn(signal);
   }
 
@@ -114,19 +139,41 @@ export class PlanningSession {
       });
       const { reply, plan: draft } = res.data;
       if (!draft) {
-        this.o.store.append(this.o.runId, { type: "chat.message", runId: this.o.runId, role: "lead", text: reply, at: this.now() });
+        this.o.store.append(this.o.runId, {
+          type: "chat.message",
+          runId: this.o.runId,
+          role: "lead",
+          text: reply,
+          at: this.now(),
+        });
         return { reply, errors: [] };
       }
-      const { plan, errors } = normalizePlan(draft, { runId: this.o.runId, workers: this.o.workers, maxAttempts: this.o.maxAttempts });
+      const { plan, errors } = normalizePlan(draft, {
+        runId: this.o.runId,
+        workers: this.o.workers,
+        maxAttempts: this.o.maxAttempts,
+      });
       if (plan) {
-        this.o.store.append(this.o.runId, { type: "chat.message", runId: this.o.runId, role: "lead", text: reply, at: this.now() });
+        this.o.store.append(this.o.runId, {
+          type: "chat.message",
+          runId: this.o.runId,
+          role: "lead",
+          text: reply,
+          at: this.now(),
+        });
         this.o.store.append(this.o.runId, { type: "plan.proposed", runId: this.o.runId, plan, at: this.now() });
         return { reply, plan, errors: [] };
       }
       fix = errors;
     }
     const msg = `I could not produce a valid plan: ${fix!.join(" ")}`;
-    this.o.store.append(this.o.runId, { type: "chat.message", runId: this.o.runId, role: "lead", text: msg, at: this.now() });
+    this.o.store.append(this.o.runId, {
+      type: "chat.message",
+      runId: this.o.runId,
+      role: "lead",
+      text: msg,
+      at: this.now(),
+    });
     return { reply: msg, errors: fix! };
   }
 }

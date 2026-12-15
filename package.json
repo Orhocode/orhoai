@@ -11,16 +11,25 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r build && pnpm -r typecheck",
-    "lint": "pnpm -r lint",
+    "lint": "eslint .",
     "test": "pnpm -r build && pnpm -r test",
     "verify:adapters": "pnpm -r build && node scripts/verify-adapters.mjs",
     "demo": "pnpm -r build && node scripts/demo-run.mjs",
     "orho": "pnpm -r build && node scripts/orho.mjs",
     "app": "pnpm -r build && pnpm --filter @orhoai/desktop start",
     "app:dev": "pnpm -r build && pnpm --filter @orhoai/desktop dev",
-    "mcp": "node packages/mcp/dist/main.js"
+    "mcp": "node packages/mcp/dist/main.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "typescript": "^5.6.0"
+    "@eslint/js": "^9",
+    "eslint": "^9",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^5",
+    "globals": "^17.15.0",
+    "prettier": "^3",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8"
   }
 }

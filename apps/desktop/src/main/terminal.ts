@@ -25,10 +25,14 @@ export function openTerminal(title: string, commands: string[][], env: Record<st
 
   if (process.platform === "darwin") {
     const escaped = script.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-    spawn("osascript", ["-e", `tell application "Terminal" to do script "${escaped}"`, "-e", 'tell application "Terminal" to activate'], {
-      detached: true,
-      stdio: "ignore",
-    }).unref();
+    spawn(
+      "osascript",
+      ["-e", `tell application "Terminal" to do script "${escaped}"`, "-e", 'tell application "Terminal" to activate'],
+      {
+        detached: true,
+        stdio: "ignore",
+      },
+    ).unref();
     return;
   }
 

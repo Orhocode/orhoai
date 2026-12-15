@@ -9,7 +9,7 @@
 - [x] Scheduler with dependencies, parallel lanes, per-agent limits, retries and cancel
 - [x] Lead agent: planning conversation, structured plans, approval, orchestrated run with integration branch (`pnpm orho`)
 - [x] Lead agent: diff review (approve / request changes, scope check)
-- [ ] Orchestration MCP server
+- [x] Orchestration MCP server
 - [x] Acceptance gates with retry, task executor, live end-to-end demo with real agents
 - [x] Desktop shell (Electron + React)
 - [x] Planning chat + plan approval
@@ -28,7 +28,6 @@
 ## Phase 3 — Ecosystem
 - [ ] More adapters: Aider, OpenCode, Ollama, Cursor CLI, Kimi, Qwen Code, …
 - [ ] Plugin system (adapters, panels, themes)
-- [ ] MCP server so external agents can join a run
 - [ ] Embedded browser pane
 - [ ] Scheduled runs and webhook triggers (GitHub, Slack)
 

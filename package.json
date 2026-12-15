@@ -17,7 +17,8 @@
     "demo": "pnpm -r build && node scripts/demo-run.mjs",
     "orho": "pnpm -r build && node scripts/orho.mjs",
     "app": "pnpm -r build && pnpm --filter @orhoai/desktop start",
-    "app:dev": "pnpm -r build && pnpm --filter @orhoai/desktop dev"
+    "app:dev": "pnpm -r build && pnpm --filter @orhoai/desktop dev",
+    "mcp": "node packages/mcp/dist/main.js"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

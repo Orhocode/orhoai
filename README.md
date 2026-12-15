@@ -90,6 +90,21 @@ Chat with the lead, type `y` to approve, and watch the workers' output stream by
 `ORHOAI_REVIEW=off` change the team.
 </details>
 
+<details>
+<summary><b>Drive OrhoAI from another agent (MCP)</b></summary>
+
+OrhoAI ships an MCP server, so Claude Code, Codex, Antigravity or any MCP client can start
+runs, answer the lead, approve plans and follow progress. Build once (`npx pnpm@9 -r build`),
+then register it, for example with Claude Code:
+
+```bash
+claude mcp add orhoai -- node /absolute/path/to/orhoai/packages/mcp/dist/main.js
+```
+
+Tools: `start_run`, `send_message`, `approve_run`, `get_run`, `get_task_output`,
+`get_diff`, `cancel_run`, `list_runs`. Runs are shared with the app.
+</details>
+
 ## How it works
 
 ```
@@ -134,6 +149,7 @@ updates live and how runs survive restarts. Details are in the [architecture](do
 apps/desktop        Electron + React app: planning chat, control room, agents & accounts
 packages/core       orchestrator: lead, scheduler, worktrees, gates, review, events, accounts
 packages/adapters   one adapter per coding agent CLI
+packages/mcp        MCP server: drive OrhoAI from any MCP-capable agent
 packages/shared     domain types and the event model
 scripts/            terminal front end (orho), live demo, adapter verification
 ```

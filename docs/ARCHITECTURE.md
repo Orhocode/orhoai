@@ -137,7 +137,11 @@ worker as the failure reason of its next attempt; only approved work is committe
 verdict is a `lead.decision` event and the lead's cost an `agent.usage` event.
 `ORHOAI_REVIEW=off` turns review off in `pnpm orho`.
 
-*Next:* an MCP server exposing these operations to any agent.
+**MCP server** (`packages/mcp`). A stdio MCP server over `RunManager` lets any MCP client
+drive OrhoAI: `start_run` and `send_message` (they wait for the lead's answer),
+`approve_run` (optionally waiting for the end), `get_run`, `get_task_output`, `get_diff`,
+`cancel_run`, `list_runs`. Runs are shared with the app and the CLI. The tools are
+run-level on purpose: the lead stays in charge of dispatching and reviewing tasks.
 
 ### 4.3 Scheduler
 `Scheduler` runs an approved task graph:

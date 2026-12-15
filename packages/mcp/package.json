@@ -1,0 +1,25 @@
+{
+  "name": "@orhoai/mcp",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "MCP server that lets any MCP-capable agent drive OrhoAI runs.",
+  "bin": { "orhoai-mcp": "dist/main.js" },
+  "main": "dist/server.js",
+  "types": "dist/server.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@orhoai/core": "workspace:*",
+    "@orhoai/adapters": "workspace:*",
+    "@orhoai/shared": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}

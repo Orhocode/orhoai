@@ -15,7 +15,9 @@
     "test": "pnpm -r build && pnpm -r test",
     "verify:adapters": "pnpm -r build && node scripts/verify-adapters.mjs",
     "demo": "pnpm -r build && node scripts/demo-run.mjs",
-    "orho": "pnpm -r build && node scripts/orho.mjs"
+    "orho": "pnpm -r build && node scripts/orho.mjs",
+    "app": "pnpm -r build && pnpm --filter @orhoai/desktop start",
+    "app:dev": "pnpm -r build && pnpm --filter @orhoai/desktop dev"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

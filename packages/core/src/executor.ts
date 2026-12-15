@@ -3,6 +3,7 @@ import type { AgentProfile, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
 import type { EventStore } from "./event-store.js";
 import { describeGateFailure, runGate } from "./gates.js";
+import { buildReviewPrompt, describeReview, outOfScope, reviewSchema, type Reviewer, type ReviewVerdict } from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
 import { changedFiles, revertWorktree } from "./worktree-guard.js";
 import type { WorktreeManager } from "./worktrees.js";
@@ -16,6 +17,8 @@ export interface ExecutorOptions {
   adapters: AgentAdapter[];
   /** Supplies each agent's active account (env + default model). */
   accounts?: AccountStore;
+  /** The lead reviews each change after its checks pass; without it, passing checks is enough. */
+  review?: Reviewer;
   /** Run before each task's own acceptance commands, e.g. ["pnpm typecheck"]. */
   defaultGates?: string[];
   agentTimeoutMs?: number;
@@ -48,7 +51,8 @@ export function buildWorkerPrompt(task: Task, previousFailure?: string): string 
  * 2. run the assigned agent headless in it, streaming output to the event log
  * 3. read-only agents: make sure nothing changed (revert if it did)
  * 4. run the acceptance gate (default gates + the task's own commands)
- * 5. commit the work on the task branch
+ * 5. the lead reviews the diff against the brief and scope (approve / request changes)
+ * 6. commit the work on the task branch
  *
  * Any failure returns a reason the agent sees in its next attempt.
  */
@@ -122,6 +126,37 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
         });
       }
       if (!gate.ok) return { ok: false, reason: describeGateFailure(gate) };
+    }
+
+    if (o.review) {
+      const changed = changedFiles(wt.path);
+      const diff = o.worktrees.diff(wt, "HEAD");
+      emit({ type: "task.status", taskId: task.id, status: "reviewing", at: now() });
+      let verdict: ReviewVerdict;
+      try {
+        const r = await o.review.adapter.ask!<ReviewVerdict>({
+          prompt: buildReviewPrompt(task, diff, { outOfScope: outOfScope(task, changed), checks: gates }),
+          cwd: wt.path,
+          schema: reviewSchema,
+          model: o.review.model,
+          env: o.review.env,
+          timeoutMs: o.review.timeoutMs ?? 10 * 60_000,
+          signal,
+        });
+        emit({ type: "agent.usage", agentId: "lead", inputTokens: r.inputTokens ?? 0, outputTokens: r.outputTokens ?? 0, costUsd: r.costUsd, at: now() });
+        verdict = r.data;
+      } catch (err) {
+        if (signal.aborted) return { ok: false, reason: "Cancelled" };
+        return { ok: false, reason: `The lead could not review this change: ${(err as Error).message}` };
+      }
+      const approved = verdict.verdict === "approve";
+      emit({
+        type: "lead.decision",
+        runId: o.runId,
+        message: `Review of ${task.id}: ${approved ? "approved" : "changes requested"}. ${verdict.summary}${approved ? "" : `\n${verdict.comments.map((c) => `- ${c}`).join("\n")}`}`,
+        at: now(),
+      });
+      if (!approved) return { ok: false, reason: describeReview(verdict) };
     }
 
     o.worktrees.commitAll(wt, `${task.title}\n\nOrhoAI run ${o.runId}, task ${task.id}, attempt ${attempt}`, `OrhoAI ${profile.displayName} <orhoai@localhost>`);

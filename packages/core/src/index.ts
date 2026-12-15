@@ -17,6 +17,7 @@ export * from "./gates.js";
 export * from "./lead.js";
 export * from "./orchestrator.js";
 export * from "./plan.js";
+export * from "./review.js";
 export * from "./projection.js";
 export * from "./scheduler.js";
 export * from "./worktree-guard.js";

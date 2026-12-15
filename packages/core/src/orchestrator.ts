@@ -5,6 +5,7 @@ import type { AccountStore } from "./accounts.js";
 import type { EventStore } from "./event-store.js";
 import { createTaskExecutor } from "./executor.js";
 import { projectRun } from "./projection.js";
+import type { Reviewer } from "./review.js";
 import { Scheduler, type Limits, type SchedulerResult } from "./scheduler.js";
 import { WorktreeManager } from "./worktrees.js";
 
@@ -19,6 +20,8 @@ export interface OrchestratorOptions {
   adapters: AgentAdapter[];
   accounts?: AccountStore;
   limits: Limits;
+  /** The lead reviews every change before it counts as done. */
+  review?: Reviewer;
   defaultGates?: string[];
   agentTimeoutMs?: number;
   gateTimeoutMs?: number;
@@ -77,6 +80,7 @@ export class Orchestrator {
       agents: this.o.workers,
       adapters: this.o.adapters,
       accounts: this.o.accounts,
+      review: this.o.review,
       defaultGates: this.o.defaultGates,
       agentTimeoutMs: this.o.agentTimeoutMs,
       gateTimeoutMs: this.o.gateTimeoutMs,

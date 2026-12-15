@@ -98,3 +98,13 @@ test("rejects ids that could escape the worktree folder", () => {
   assert.throws(() => wm.create("../x", "t1"), /Invalid/);
   assert.throws(() => wm.create("run1", "a/b"), /Invalid/);
 });
+
+test("diff does not stage edits: a reverted edit disappears from the next diff", () => {
+  const { git, wm } = setup();
+  const w = wm.create("run1", "t1");
+  writeFileSync(join(w.path, "app.txt"), "changed\n");
+  assert.match(wm.diff(w, "main"), /\+changed/);
+  writeFileSync(join(w.path, "app.txt"), "v1\n");
+  assert.doesNotMatch(wm.diff(w, "main"), /changed/);
+  assert.equal(execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: w.path, encoding: "utf8" }).trim(), "");
+});

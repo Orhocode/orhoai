@@ -2,6 +2,7 @@
 // Usage: pnpm -r build && node scripts/orho.mjs [path/to/git/repo]
 // Without a path it creates a throwaway sandbox repo, so nothing of yours is touched.
 // Agents: ORHOAI_LEAD (default claude-code), ORHOAI_WORKERS (default builder=claude-code,tester=antigravity)
+// The lead reviews every change; ORHOAI_REVIEW=off skips that (checks only).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -79,7 +80,11 @@ for (let first = true; ; first = false) {
 }
 rl.close();
 
-const orch = new Orchestrator({ runId, store, worktrees: new WorktreeManager(repo), workers, adapters: builtinAdapters, accounts, limits: { concurrency: 3 }, agentTimeoutMs: 15 * 60_000 });
+const orch = new Orchestrator({
+  runId, store, worktrees: new WorktreeManager(repo), workers, adapters: builtinAdapters, accounts,
+  limits: { concurrency: 3 }, agentTimeoutMs: 15 * 60_000,
+  review: process.env.ORHOAI_REVIEW === "off" ? undefined : { adapter: lead, model: accounts.model(lead), env: accounts.env(lead) },
+});
 process.on("SIGINT", () => { console.log(`\n${c.red}Cancelling…${c.reset}`); orch.cancel(); });
 orch.approve();
 console.log(`\n${c.green}${c.bold}Approved. Workers are starting.${c.reset} ${c.dim}(Ctrl+C cancels)${c.reset}`);

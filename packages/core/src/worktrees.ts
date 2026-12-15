@@ -95,7 +95,11 @@ export class WorktreeManager {
   /** Diff of the task branch against `baseRef`, including uncommitted changes. */
   diff(w: Worktree, baseRef: string): string {
     const mergeBase = git(w.path, ["merge-base", baseRef, "HEAD"]);
-    git(w.path, ["add", "-A", "--intent-to-add"]);
+    // Mark only *untracked* files as intent-to-add so they show up in the diff.
+    // (`git add -A -N` would also stage edits to tracked files, freezing them in the
+    // index even after the agent reverts them.)
+    const untracked = git(w.path, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
+    if (untracked.length) git(w.path, ["add", "--intent-to-add", "--", ...untracked]);
     return git(w.path, ["diff", mergeBase]);
   }
 

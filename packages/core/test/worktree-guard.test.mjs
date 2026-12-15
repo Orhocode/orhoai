@@ -30,3 +30,12 @@ test("detects edits and new files, then reverts them", () => {
   revertWorktree(dir);
   assert.deepEqual(changedFiles(dir), []);
 });
+
+test("line-ending-only rewrites are not changes (core.autocrlf=true)", () => {
+  const dir = repo();
+  execFileSync("git", ["config", "core.autocrlf", "true"], { cwd: dir });
+  writeFileSync(join(dir, "a.txt"), "original\r\n");
+  assert.deepEqual(changedFiles(dir), []);
+  writeFileSync(join(dir, "a.txt"), "original\n");
+  assert.deepEqual(changedFiles(dir), []);
+});

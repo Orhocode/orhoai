@@ -126,8 +126,15 @@ branch and merge it, or open a PR from it.
 `scripts/orho.mjs` (`pnpm orho [repo]`) is the terminal front end: chat with the lead,
 approve, watch workers live. Without a repo path it uses a throwaway sandbox.
 
-*Next:* the lead reviews each task's diff before it counts as done (approve / request
-changes), and an MCP server exposes these operations to any agent.
+**Review.** After a task's checks pass, the lead reviews its diff (read-only, in the
+task's worktree) against the brief and scope and answers `approve` or `request_changes`
+with concrete comments (`reviewSchema`). Files changed outside the task's scope globs are
+listed for the lead (`outOfScope`, `scopeMatcher`). Requested changes go back to the same
+worker as the failure reason of its next attempt; only approved work is committed. Every
+verdict is a `lead.decision` event and the lead's cost an `agent.usage` event.
+`ORHOAI_REVIEW=off` turns review off in `pnpm orho`.
+
+*Next:* an MCP server exposing these operations to any agent.
 
 ### 4.3 Scheduler
 `Scheduler` runs an approved task graph:
@@ -157,7 +164,12 @@ so agents never touch each other's files or the user's checkout.
 - `create` is idempotent; after `remove` the branch is kept, so re-creating resumes the
   agent's committed work.
 - `commitAll` commits the agent's changes on the task branch (never on the user's branch);
-  `diff` shows the task's changes against a base ref, uncommitted ones included.
+  `diff` shows the task's changes against a base ref, uncommitted ones included. It
+  marks only untracked files intent-to-add and never stages edits, so an edit the agent
+  reverts disappears from the next diff.
+- Changed files are detected by content (`git diff HEAD` + untracked), not by `git status`:
+  with `core.autocrlf=true` a file rewritten with LF endings looks modified to `status`
+  although nothing changed.
 - `recover` runs at startup: it prunes entries whose folder is gone and removes
   worktrees of tasks that are no longer active, keeping their branches.
 
@@ -175,7 +187,8 @@ output into the reason the agent sees on its next attempt.
    streaming output as `agent.output` events;
 3. read-only agents: if anything changed, revert it and fail the attempt;
 4. emit `verifying` and run default gates + the task's acceptance commands;
-5. commit the work on the task branch.
+5. the lead reviews the diff (when review is on);
+6. commit the work on the task branch.
 
 `scripts/demo-run.mjs` runs this end to end with real agents (Claude Code builds a
 module, Antigravity writes its tests) and prints the event stream live.

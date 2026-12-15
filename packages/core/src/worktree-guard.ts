@@ -5,11 +5,16 @@ import { execFileSync } from "node:child_process";
  * `--mode plan`). OrhoAI checks the worktree itself after every read-only turn.
  */
 export function changedFiles(cwd: string): string[] {
-  const out = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd, encoding: "utf8" });
-  return out
-    .split("\n")
-    .map((l) => l.slice(3).trim())
-    .filter(Boolean);
+  // Compare content, not file stats: with core.autocrlf=true, a file an agent rewrites
+  // with LF endings shows as modified in `git status` although `git diff` (which applies
+  // the line-ending filter) sees no change.
+  const run = (args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" })
+      .split("\0")
+      .filter(Boolean);
+  const tracked = run(["diff", "--name-only", "-z", "HEAD"]);
+  const untracked = run(["ls-files", "--others", "--exclude-standard", "-z"]);
+  return [...new Set([...tracked, ...untracked])];
 }
 
 /** Discard every change in the worktree: tracked edits and untracked files. */

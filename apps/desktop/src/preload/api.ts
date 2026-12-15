@@ -83,6 +83,26 @@ export interface OrhoApi {
   killTerminal(id: string): void;
   onTerminalData(listener: (id: string, data: string) => void): () => void;
   onTerminalExit(listener: (id: string, code: number) => void): () => void;
+  /** Where the result would go: the repo's branch, uncommitted edits, remote, gh. */
+  applyStatus(
+    runId: string,
+  ): Promise<
+    | {
+        branch?: string;
+        dirty: string[];
+        ahead: number;
+        remote?: string;
+        gh: boolean;
+        integration: string;
+        error?: undefined;
+      }
+    | { error: string }
+  >;
+  /** Merge the result into the checked-out branch, or push it and open a PR (asks first). */
+  applyResult(
+    runId: string,
+    kind: "merge" | "pr",
+  ): Promise<{ commit?: string; url?: string; branch?: string; cancelled?: boolean; error?: string }>;
   /** A task's committed changes as a unified diff ("" if none). */
   taskDiff(runId: string, taskId: string): Promise<string>;
   /** Send a finished task back to its worker with review comments. */

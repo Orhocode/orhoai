@@ -8,7 +8,8 @@ import { AccountStore } from "./accounts.js";
 import { ApprovalBroker } from "./approvals.js";
 import { FileEventStore, type StoredEvent } from "./event-store.js";
 import { PlanningSession } from "./lead.js";
-import { Orchestrator, isRevisable } from "./orchestrator.js";
+import { INTEGRATION, Orchestrator, isRevisable } from "./orchestrator.js";
+import { applyStatus, mergeIntegration, openPullRequest, prBody, type ApplyStatus } from "./apply.js";
 import { projectRun } from "./projection.js";
 import { DEFAULT_TEAM, normalizeTeam, readProjectConfig, type TeamConfig } from "./team.js";
 import { budgetUsed, runSpend } from "./budget.js";
@@ -174,6 +175,71 @@ export class RunManager {
       adapter: worker ? this.adapters.find((a) => a.key === worker.adapter) : undefined,
       worktree: !!wt,
     };
+  }
+
+  /** The run's integration branch, if every task was merged and the final checks passed. */
+  private integrationOf(runId: string): string {
+    const s = projectRun(runId, this.store.read(runId));
+    // The latest integration outcome counts (a revision rebuilds the branch).
+    const last = [...s.decisions]
+      .reverse()
+      .find((d) => /^(All tasks merged into |The merged result fails|Merging .* conflicts)/.test(d.message));
+    if (!last || !/^All tasks merged into /.test(last.message))
+      throw new Error("This run has no merged result that passed its checks.");
+    if (this.busy.has(runId)) throw new Error("This run is still working.");
+    return WorktreeManager.branchName(runId, INTEGRATION);
+  }
+
+  /** What applying the result would do: current branch, uncommitted changes, remote, gh. */
+  applyStatus(runId: string): ApplyStatus & { integration: string } {
+    const integration = this.integrationOf(runId);
+    return { ...applyStatus(this.config(runId).repo, integration), integration };
+  }
+
+  /** Merge the run's result into the repository's checked-out branch. */
+  applyMerge(runId: string): { commit: string; branch: string } {
+    const integration = this.integrationOf(runId);
+    const s = projectRun(runId, this.store.read(runId));
+    const title = (s.goal ?? runId).split("\n")[0]!.slice(0, 72);
+    const r = mergeIntegration(this.config(runId).repo, integration, `OrhoAI: ${title}\n\nRun ${runId}`);
+    this.store.append(runId, {
+      type: "run.applied",
+      runId,
+      kind: "merge",
+      ref: r.commit,
+      branch: r.branch,
+      at: new Date().toISOString(),
+    });
+    this.store.append(runId, {
+      type: "lead.decision",
+      runId,
+      message: `Merged into ${r.branch} (${r.commit.slice(0, 8)}).`,
+      at: new Date().toISOString(),
+    });
+    return r;
+  }
+
+  /** Push the result as orhoai/<runId> and open a pull request into the current branch. */
+  applyPullRequest(runId: string): { url: string; branch: string; base: string } {
+    const integration = this.integrationOf(runId);
+    const s = projectRun(runId, this.store.read(runId));
+    const title = (s.goal ?? runId).split("\n")[0]!.slice(0, 72);
+    const r = openPullRequest(this.config(runId).repo, runId, integration, title, prBody(s));
+    this.store.append(runId, {
+      type: "run.applied",
+      runId,
+      kind: "pr",
+      ref: r.url,
+      branch: r.base,
+      at: new Date().toISOString(),
+    });
+    this.store.append(runId, {
+      type: "lead.decision",
+      runId,
+      message: `Opened a pull request into ${r.base}: ${r.url}`,
+      at: new Date().toISOString(),
+    });
+    return r;
   }
 
   /** The user answers a pending approval (approve or reject, with an optional note). */

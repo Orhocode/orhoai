@@ -80,6 +80,8 @@ export type OrhoEvent =
   | { type: "run.created"; runId: RunId; goal: string; at: string }
   | { type: "plan.proposed"; runId: RunId; plan: Plan; at: string }
   | { type: "plan.approved"; runId: RunId; at: string }
+  /** The user took the run's result: merged it into their branch, or opened a pull request. */
+  | { type: "run.applied"; runId: RunId; kind: "merge" | "pr"; ref: string; branch: string; at: string }
   /** Work started from this commit of the user's repository. */
   | { type: "run.started"; runId: RunId; base: string; at: string }
   /** A task that failed all its attempts is handed to another worker. */

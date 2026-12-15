@@ -78,6 +78,7 @@ test("lists the orchestration tools", async () => {
   const { client } = await connect();
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
   assert.deepEqual(names, [
+    "apply_result",
     "approve_run",
     "cancel_run",
     "get_diff",

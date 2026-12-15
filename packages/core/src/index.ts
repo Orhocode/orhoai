@@ -11,6 +11,7 @@
  *  - approvals     human-in-the-loop queue for risky actions
  */
 export * from "./accounts.js";
+export * from "./apply.js";
 export * from "./approvals.js";
 export * from "./budget.js";
 export * from "./event-store.js";

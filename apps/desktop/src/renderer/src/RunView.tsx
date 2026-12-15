@@ -87,7 +87,16 @@ export function RunView({ runId }: { runId: string }) {
       </header>
 
       {state.approvals.length > 0 && <Approvals runId={runId} state={state} onShow={setSelected} />}
-      {integration && cfg && <Integration branch={integration} repo={cfg.repo} />}
+      {integration && cfg && (
+        <Integration
+          runId={runId}
+          branch={integration}
+          repo={cfg.repo}
+          sandbox={cfg.sandbox}
+          state={state}
+          busy={busy}
+        />
+      )}
       {integrationError && (
         <div className="integration bad">
           <strong>{t("int.failed")}</strong>
@@ -469,9 +478,48 @@ function Inspector({
   );
 }
 
-function Integration({ branch, repo }: { branch: string; repo: string }) {
+function Integration({
+  runId,
+  branch,
+  repo,
+  sandbox,
+  state,
+  busy,
+}: {
+  runId: string;
+  branch: string;
+  repo: string;
+  sandbox: boolean;
+  state: RunState;
+  busy: boolean;
+}) {
   const { t } = useI18n();
   const cmd = `git -C "${repo}" diff --stat HEAD ${branch}`;
+  type Status = Awaited<ReturnType<typeof window.orho.applyStatus>>;
+  const [st, setSt] = useState<Status>();
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string>();
+  const applied = state.applied.at(-1);
+  useEffect(() => {
+    if (!sandbox && !busy) window.orho.applyStatus(runId).then(setSt);
+  }, [runId, sandbox, busy, state.applied.length]);
+  const ok = st && st.error === undefined ? st : undefined;
+  const apply = async (kind: "merge" | "pr") => {
+    setWorking(true);
+    setError(undefined);
+    const r = await window.orho.applyResult(runId, kind);
+    setWorking(false);
+    if (r.error) setError(r.error);
+  };
+  const mergeBlocked = !ok
+    ? undefined
+    : !ok.branch
+      ? t("apply.detached")
+      : ok.dirty.length
+        ? t("apply.dirty", { files: ok.dirty.slice(0, 3).join(", ") })
+        : !ok.ahead
+          ? t("apply.upToDate", { branch: ok.branch })
+          : undefined;
   return (
     <div className="integration">
       <IconBranch />
@@ -479,9 +527,46 @@ function Integration({ branch, repo }: { branch: string; repo: string }) {
         <strong>
           {t("int.merged")} <code>{branch}</code>
         </strong>
-        <div className="muted small">{t("int.note")}</div>
+        <div className="muted small">
+          {applied
+            ? applied.kind === "merge"
+              ? t("apply.mergedInto", { branch: applied.branch, commit: applied.ref.slice(0, 8) })
+              : t("apply.prOpened", { branch: applied.branch })
+            : t("int.note")}
+          {applied?.kind === "pr" && (
+            <>
+              {" "}
+              <a href={applied.ref} onClick={(e) => (e.preventDefault(), window.orho.openPath(applied.ref))}>
+                {applied.ref}
+              </a>
+            </>
+          )}
+        </div>
+        {error && <div className="alert small">{error}</div>}
       </div>
       <span className="grow" />
+      {ok && (
+        <>
+          <button
+            className="btn primary small"
+            disabled={working || !!mergeBlocked}
+            title={mergeBlocked ?? t("apply.mergeHint", { branch: ok.branch ?? "" })}
+            onClick={() => apply("merge")}
+          >
+            {t("apply.merge", { branch: ok.branch ?? "?" })}
+          </button>
+          {ok.remote && (
+            <button
+              className="btn ghost small"
+              disabled={working || !ok.gh || !ok.branch}
+              title={ok.gh ? t("apply.prHint") : t("apply.noGh")}
+              onClick={() => apply("pr")}
+            >
+              {t("apply.pr")}
+            </button>
+          )}
+        </>
+      )}
       <button className="btn ghost small" onClick={() => window.orho.copyText(cmd)} title={cmd}>
         <IconCopy /> {t("int.copy")}
       </button>

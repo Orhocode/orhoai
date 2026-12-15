@@ -34,6 +34,8 @@ const api: OrhoApi = {
     ipcRenderer.on("pty:exit", h);
     return () => ipcRenderer.removeListener("pty:exit", h);
   },
+  applyStatus: (runId) => ipcRenderer.invoke("runs:applyStatus", runId),
+  applyResult: (runId, kind) => ipcRenderer.invoke("runs:apply", runId, kind),
   taskDiff: (runId, taskId) => ipcRenderer.invoke("runs:diff", runId, taskId),
   reviseTask: (runId, taskId, comments) => ipcRenderer.invoke("runs:revise", runId, taskId, comments),
   cancelRun: (runId) => ipcRenderer.invoke("runs:cancel", runId),

@@ -175,6 +175,39 @@ ipcMain.handle("team:saveProject", async (_e, repo: string, input: Partial<TeamC
   if (response !== 0) return { cancelled: true };
   return { file: writeProjectConfig(repo, team) };
 });
+ipcMain.handle("runs:applyStatus", (_e, runId: string) => {
+  try {
+    return runs.applyStatus(runId);
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+});
+/** Merging changes the user's checked-out branch and pushing publishes code: confirm both natively. */
+ipcMain.handle("runs:apply", async (_e, runId: string, kind: "merge" | "pr") => {
+  try {
+    const st = runs.applyStatus(runId);
+    const repo = runs.config(runId).repo;
+    const { response } = await dialog.showMessageBox(win!, {
+      type: "question",
+      buttons: [kind === "merge" ? "Merge" : "Push and open PR", "Cancel"],
+      defaultId: 0,
+      cancelId: 1,
+      title: kind === "merge" ? "Merge the result" : "Open a pull request",
+      message:
+        kind === "merge"
+          ? `Merge this run's result into ${st.branch}?`
+          : `Push this run as orhoai/${runId} and open a pull request into ${st.branch}?`,
+      detail:
+        kind === "merge"
+          ? `${st.ahead} commit(s) from ${st.integration} go into ${st.branch} in:\n${repo}\n\nOne merge commit; undo it with git revert -m 1 if needed.`
+          : `The branch is pushed to ${st.remote} and a pull request is opened with the GitHub CLI.`,
+    });
+    if (response !== 0) return { cancelled: true };
+    return kind === "merge" ? runs.applyMerge(runId) : runs.applyPullRequest(runId);
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+});
 ipcMain.handle("runs:send", (_e, runId: string, text: string) => runs.send(runId, text));
 ipcMain.handle("runs:approve", (_e, runId: string) => runs.approve(runId));
 ipcMain.handle("memory:get", (_e, repo: string) => ({

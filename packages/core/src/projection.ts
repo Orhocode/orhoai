@@ -34,6 +34,8 @@ export interface RunState {
   usage: Record<AgentId, AgentUsage>;
   /** Commit the run started from. */
   base?: string;
+  /** How the user took the result, newest last. */
+  applied: { kind: "merge" | "pr"; ref: string; branch: string; at: string }[];
   totalCostUsd: number;
   lastSeq: number;
 }
@@ -50,6 +52,7 @@ export function emptyRun(runId: string): RunState {
     messages: [],
     approvals: [],
     usage: {},
+    applied: [],
     totalCostUsd: 0,
     lastSeq: 0,
   };
@@ -72,6 +75,9 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
       s.phase = "approved";
       if (s.plan) s.plan.approvedAt = e.at;
       for (const t of Object.values(s.tasks)) if (t.status === "draft") t.status = "queued";
+      break;
+    case "run.applied":
+      s.applied.push({ kind: e.kind, ref: e.ref, branch: e.branch, at: e.at });
       break;
     case "run.started":
       s.base = e.base;

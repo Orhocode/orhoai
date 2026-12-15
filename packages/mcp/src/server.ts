@@ -189,6 +189,29 @@ export function createServer(runs: RunManager): McpServer {
   );
 
   server.registerTool(
+    "apply_result",
+    {
+      description:
+        'After a run finished and its merged result passed the checks: merge it into the repository\'s checked-out branch (mode "merge", one merge commit), or push it as orhoai/<runId> and open a pull request with the GitHub CLI (mode "pr"). Both change things outside OrhoAI: only do this when the user asked for it.',
+      inputSchema: { runId: z.string(), mode: z.enum(["merge", "pr"]) },
+    },
+    async ({ runId, mode }) => {
+      const err = missing(runId);
+      if (err) return err;
+      try {
+        if (mode === "merge") {
+          const r = runs.applyMerge(runId);
+          return text(`Merged into ${r.branch} (${r.commit.slice(0, 8)}).`);
+        }
+        const r = runs.applyPullRequest(runId);
+        return text(`Opened a pull request into ${r.base}: ${r.url}`);
+      } catch (e) {
+        return fail((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
     "resolve_approval",
     {
       description:

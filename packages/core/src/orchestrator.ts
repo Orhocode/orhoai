@@ -20,7 +20,7 @@ import {
 import type { Reviewer } from "./review.js";
 import { revertWorktree } from "./worktree-guard.js";
 import { Scheduler, type ExecuteTask, type Limits, type Reassignment, type SchedulerResult } from "./scheduler.js";
-import { WorktreeManager } from "./worktrees.js";
+import { WorktreeManager, type Worktree } from "./worktrees.js";
 
 /** Worktree id of the branch where all task branches are merged at the end. */
 export const INTEGRATION = "_integration";
@@ -432,10 +432,27 @@ export class Orchestrator {
     this.scheduler?.cancel();
   }
 
+  /** Say what was done to a new worktree's dependencies; return the setup failure, if any. */
+  private reportPrepared(what: string, wt: Worktree): string | undefined {
+    const p = wt.prepared;
+    if (!p) return undefined;
+    const done = [
+      p.linked.length ? `linked ${p.linked.join(", ")}` : "",
+      p.pub.length ? `resolved Dart packages in ${p.pub.join(", ")}` : "",
+    ].filter(Boolean);
+    if (done.length || p.warnings.length)
+      this.decide(
+        `Prepared ${what}'s worktree: ${done.join("; ") || "nothing to link"}.${p.warnings.length ? ` ${p.warnings.join(" ")}` : ""}`,
+      );
+    return p.setupError ? `${what}: ${p.setupError}` : undefined;
+  }
+
   /** Build the task's worktree on top of its dependencies' branches. */
   private prepareWorktree(task: Task, base: string): string | undefined {
     const deps = task.dependsOn.map((d) => WorktreeManager.branchName(this.o.runId, d));
     const wt = this.o.worktrees.create(this.o.runId, task.id, deps[0] ?? base);
+    const prepError = this.reportPrepared(task.id, wt);
+    if (prepError) return prepError;
     for (const branch of deps.slice(1)) {
       try {
         execFileSync("git", [...MERGER, "merge", "--no-edit", "-q", branch], { cwd: wt.path, stdio: "pipe" });
@@ -459,6 +476,11 @@ export class Orchestrator {
     base: string,
   ): Promise<Pick<RunOutcome, "integrationBranch" | "integrationError">> {
     const wt = this.o.worktrees.create(this.o.runId, INTEGRATION, base);
+    const prepError = this.reportPrepared("the merged result", wt);
+    if (prepError) {
+      this.decide(prepError);
+      return { integrationError: prepError };
+    }
     for (const t of topoOrder(tasks)) {
       const branch = WorktreeManager.branchName(this.o.runId, t.id);
       try {

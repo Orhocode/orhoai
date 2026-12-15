@@ -642,7 +642,7 @@ export class RunManager {
     return new Orchestrator({
       runId,
       store: this.store,
-      worktrees: new WorktreeManager(cfg.repo, this.home),
+      worktrees: new WorktreeManager(cfg.repo, this.home, cfg.setup ?? []),
       workers: this.profiles(cfg),
       adapters: this.adapters,
       accounts: this.accounts,

@@ -36,6 +36,12 @@ export interface TeamConfig {
   /** Same, counted in tokens (input + output), for CLIs that report no cost. */
   budgetTokens?: number;
   /**
+   * Commands run in every new task worktree before the agent starts, e.g.
+   * ["npm ci --prefer-offline"]. Installed dependencies (node_modules, Python venvs) are
+   * linked and Dart/Flutter packages resolved automatically; use this for anything else.
+   */
+  setup?: string[];
+  /**
    * Ask the user before accepting risky changes: new dependencies, deleted files, CI or
    * Docker config, files that usually hold secrets. Default true.
    */
@@ -83,6 +89,7 @@ export function normalizeTeam(
     budgetUsd: input.budgetUsd || undefined,
     budgetTokens: input.budgetTokens || undefined,
     approvals: input.approvals ?? true,
+    setup: (input.setup ?? []).map((c) => String(c).trim()).filter(Boolean),
   };
   if (!opts.leadCapable.includes(t.lead))
     errors.push(`"${t.lead}" cannot be the lead. Use one of: ${opts.leadCapable.join(", ")}.`);

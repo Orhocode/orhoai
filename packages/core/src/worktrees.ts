@@ -4,12 +4,15 @@ import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
 import type { RunId, TaskId } from "@orhoai/shared";
+import { prepareWorktreeDeps, runSetup, unlinkWorktreeDeps, type DepsResult } from "./worktree-deps.js";
 
 export interface Worktree {
   runId: RunId;
   taskId: TaskId;
   path: string;
   branch: string;
+  /** Set when this call created the worktree: what was done to make its dependencies available. */
+  prepared?: DepsResult & { setupError?: string };
 }
 
 const ID = /^[\w-]{1,64}$/;
@@ -30,7 +33,12 @@ export class WorktreeManager {
   readonly repo: string;
   readonly root: string;
 
-  constructor(repo: string, orhoHome = process.env.ORHOAI_HOME ?? join(homedir(), ".orhoai")) {
+  constructor(
+    repo: string,
+    orhoHome = process.env.ORHOAI_HOME ?? join(homedir(), ".orhoai"),
+    /** Project setup commands run in every new worktree (orhoai.config.json `setup`). */
+    private setup: string[] = [],
+  ) {
     this.repo = realpathSync.native(git(resolve(repo), ["rev-parse", "--show-toplevel"]));
     const id = createHash("sha1").update(this.repo.toLowerCase()).digest("hex").slice(0, 8);
     // Resolve symlinks (macOS /var -> /private/var) and Windows 8.3 short names
@@ -63,7 +71,24 @@ export class WorktreeManager {
     mkdirSync(join(this.root, runId), { recursive: true });
     const branchExists = this.branchExists(branch);
     git(this.repo, branchExists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, baseRef]);
-    return { runId, taskId, path, branch };
+    // A fresh checkout has no installed dependencies: link or resolve them, then run the project's setup.
+    const deps = prepareWorktreeDeps(this.repo, path);
+    const setupError = this.setup.length ? runSetup(path, this.setup) : undefined;
+    // Preparing must not leave changes the agent would hand in as its own (flutter pub get
+    // regenerates tracked plugin files, for example). The worktree is fresh: revert them.
+    const touched = git(path, ["diff", "--name-only"]).split("\n").filter(Boolean);
+    if (touched.length) {
+      git(path, ["checkout", "--", "."]);
+      deps.warnings.push(
+        `Reverted ${touched.length} tracked file(s) that preparing changed: ${touched.slice(0, 3).join(", ")}${touched.length > 3 ? "…" : ""}.`,
+      );
+    }
+    const created = git(path, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
+    if (created.length)
+      deps.warnings.push(
+        `Preparing created ${created.length} untracked file(s) that the task could commit: ${created.slice(0, 3).join(", ")}${created.length > 3 ? "…" : ""}. Add them to .gitignore.`,
+      );
+    return { runId, taskId, path, branch, prepared: { ...deps, setupError } };
   }
 
   /** OrhoAI worktrees of this repo, from `git worktree list`. */
@@ -107,6 +132,8 @@ export class WorktreeManager {
   /** Remove the worktree. The branch is kept unless `deleteBranch` is set. */
   remove(runId: RunId, taskId: TaskId, opts: { deleteBranch?: boolean } = {}): void {
     const path = this.pathFor(runId, taskId);
+    // Links first: removing the worktree must never reach through them into the user's folders.
+    unlinkWorktreeDeps(path);
     if (existsSync(path)) {
       try {
         git(this.repo, ["worktree", "remove", "--force", path]);

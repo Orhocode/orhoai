@@ -39,6 +39,11 @@
       "description": "Checks every task must pass, e.g. npm run lint."
     },
     "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 },
+    "setup": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Commands run in every new task worktree before the agent starts. Installed node_modules and Python venvs are linked and Dart/Flutter packages resolved automatically."
+    },
     "approvals": {
       "type": "boolean",
       "default": true,

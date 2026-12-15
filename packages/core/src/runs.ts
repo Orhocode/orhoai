@@ -10,6 +10,8 @@ import { PlanningSession } from "./lead.js";
 import { Orchestrator } from "./orchestrator.js";
 import { projectRun } from "./projection.js";
 import { DEFAULT_TEAM, normalizeTeam, readProjectConfig, type TeamConfig } from "./team.js";
+import { withAccountFailover } from "./failover.js";
+import { buildLearnPrompt, learnSchema, ProjectMemory, type LearnedNotes } from "./memory.js";
 import { emptyAdapterUsage, summarizeUsage, type AdapterUsage } from "./usage.js";
 import { WorktreeManager } from "./worktrees.js";
 
@@ -69,6 +71,7 @@ export class RunManager {
   readonly home: string;
   readonly store: FileEventStore;
   readonly accounts: AccountStore;
+  readonly memory: ProjectMemory;
   readonly adapters: AgentAdapter[];
   private orchestrators = new Map<string, Orchestrator>();
   private busy = new Set<string>();
@@ -78,6 +81,7 @@ export class RunManager {
     this.home = o.home ?? process.env.ORHOAI_HOME ?? join(homedir(), ".orhoai");
     this.store = new FileEventStore(join(this.home, "runs"));
     this.accounts = new AccountStore(this.home);
+    this.memory = new ProjectMemory(this.home);
     this.adapters = o.adapters ?? builtinAdapters;
     this.onBusy = o.onBusy;
   }
@@ -288,6 +292,7 @@ export class RunManager {
       repo: cfg.repo,
       lead: this.lead(cfg),
       workers: this.profiles(cfg),
+      memory: this.memoryFor(cfg),
       maxAttempts: cfg.maxAttempts,
     });
   }
@@ -307,6 +312,7 @@ export class RunManager {
     void this.withBusy(runId, async () => {
       try {
         await orch.execute();
+        await this.learn(runId);
       } finally {
         this.orchestrators.delete(runId);
       }
@@ -328,6 +334,7 @@ export class RunManager {
     void this.withBusy(runId, async () => {
       try {
         await orch.revise(taskId, comments);
+        await this.learn(runId);
       } finally {
         this.orchestrators.delete(runId);
       }
@@ -356,6 +363,64 @@ export class RunManager {
     }
   }
 
+  /** Project notes for prompts. Sandbox runs are throwaway, so they neither read nor write memory. */
+  private memoryFor(cfg: RunConfig): string | undefined {
+    return cfg.sandbox ? undefined : this.memory.context(cfg.repo) || undefined;
+  }
+
+  /**
+   * After a run: the lead writes down what is worth remembering about the project
+   * (commands, conventions, the user's preferences, traps). Best effort: a failure here
+   * never affects the run.
+   */
+  async learn(runId: string): Promise<string[]> {
+    const cfg = this.config(runId);
+    if (cfg.sandbox || process.env.ORHOAI_MEMORY === "off") return [];
+    const s = projectRun(runId, this.store.read(runId));
+    const lead = this.lead(cfg);
+    if (!lead.adapter.ask) return [];
+    const note = (message: string) =>
+      this.store.append(runId, { type: "lead.decision", runId, message, at: new Date().toISOString() });
+    try {
+      const res = await withAccountFailover(
+        lead.adapter,
+        lead.accounts,
+        (env) =>
+          lead.adapter.ask!<LearnedNotes>({
+            prompt: buildLearnPrompt({
+              goal: s.goal ?? "",
+              memory: this.memory.context(cfg.repo),
+              messages: s.messages,
+              tasks: Object.values(s.tasks),
+              decisions: s.decisions.map((d) => d.message),
+            }),
+            cwd: cfg.repo,
+            schema: learnSchema,
+            model: lead.model,
+            env,
+            timeoutMs: 5 * 60_000,
+          }),
+        note,
+        lead.env,
+      );
+      this.store.append(runId, {
+        type: "agent.usage",
+        agentId: "lead",
+        inputTokens: res.inputTokens ?? 0,
+        outputTokens: res.outputTokens ?? 0,
+        costUsd: res.costUsd,
+        at: new Date().toISOString(),
+      });
+      const added = this.memory.add(cfg.repo, res.data.notes ?? []);
+      if (added.length)
+        note(`Saved ${added.length} note(s) to the project memory:\n${added.map((n) => `- ${n}`).join("\n")}`);
+      return added;
+    } catch (err) {
+      note(`Could not update the project memory: ${(err as Error).message}`);
+      return [];
+    }
+  }
+
   private orchestrator(runId: string) {
     const cfg = this.config(runId);
     return new Orchestrator({
@@ -367,6 +432,7 @@ export class RunManager {
       accounts: this.accounts,
       limits: { concurrency: cfg.concurrency },
       defaultGates: cfg.gates,
+      memory: this.memoryFor(cfg),
       agentTimeoutMs: 20 * 60_000,
       review: cfg.review ? this.lead(cfg) : undefined,
     });

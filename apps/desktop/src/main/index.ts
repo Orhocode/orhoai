@@ -160,6 +160,11 @@ ipcMain.handle("team:saveProject", async (_e, repo: string, input: Partial<TeamC
 });
 ipcMain.handle("runs:send", (_e, runId: string, text: string) => runs.send(runId, text));
 ipcMain.handle("runs:approve", (_e, runId: string) => runs.approve(runId));
+ipcMain.handle("memory:get", (_e, repo: string) => ({
+  notes: runs.memory.read(repo),
+  shared: runs.memory.shared(repo),
+}));
+ipcMain.handle("memory:set", (_e, repo: string, text: string) => runs.memory.write(repo, text));
 ipcMain.handle("runs:diff", (_e, runId: string, taskId: string) => runs.diff(runId, taskId));
 ipcMain.handle("runs:revise", (_e, runId: string, taskId: string, comments: ReviewComment[]) => {
   try {

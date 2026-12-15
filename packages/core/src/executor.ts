@@ -14,6 +14,7 @@ import {
   type ReviewVerdict,
 } from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
+import { memorySection } from "./memory.js";
 import { AccountFailover, isLimitError, quotaExhausted, withAccountFailover } from "./failover.js";
 import { changedFiles, revertWorktree } from "./worktree-guard.js";
 import type { WorktreeManager } from "./worktrees.js";
@@ -31,6 +32,8 @@ export interface ExecutorOptions {
   failover?: boolean;
   /** The lead reviews each change after its checks pass; without it, passing checks is enough. */
   review?: Reviewer;
+  /** What OrhoAI remembers about this project; shown to every worker. */
+  memory?: string;
   /** Run before each task's own acceptance commands, e.g. ["pnpm typecheck"]. */
   defaultGates?: string[];
   agentTimeoutMs?: number;
@@ -68,12 +71,19 @@ console.log("\\nAll " + checks.length + " check(s) passed.");
 }
 
 /** The instructions a worker receives for one attempt. */
-export function buildWorkerPrompt(task: Task, previousFailure?: string, checkCommand?: string): string {
+export function buildWorkerPrompt(
+  task: Task,
+  previousFailure?: string,
+  checkCommand?: string,
+  memory?: string,
+): string {
   const parts = [
     `You are a worker agent in OrhoAI. Complete this task in the current directory (a git worktree).`,
     `## Task: ${task.title}`,
     task.brief,
   ];
+  const mem = memorySection(memory);
+  if (mem) parts.push(mem);
   if (task.scope.length)
     parts.push(`## Scope\nOnly change these files or globs:\n${task.scope.map((s) => `- ${s}`).join("\n")}`);
   if (task.acceptance.length) {
@@ -169,7 +179,7 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       let output = "";
       res = await adapter.run(
         {
-          prompt: buildWorkerPrompt(task, previousFailure, checkCommand),
+          prompt: buildWorkerPrompt(task, previousFailure, checkCommand, o.memory),
           allowedCommands: checkCommand ? [checkCommand, ...checks] : [],
           cwd: wt.path,
           model,

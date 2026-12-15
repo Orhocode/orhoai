@@ -1,3 +1,4 @@
+import { memorySection } from "./memory.js";
 import type { AccountStore } from "./accounts.js";
 import { withAccountFailover } from "./failover.js";
 import type { AgentAdapter } from "@orhoai/adapters";
@@ -32,13 +33,15 @@ export interface PlanningOptions {
   /** With `accounts`, the lead uses the agent's active account and switches on usage limits. */
   lead: { adapter: AgentAdapter; model?: string; env?: Record<string, string>; accounts?: AccountStore };
   workers: AgentProfile[];
+  /** What OrhoAI remembers about this project (Markdown notes). */
+  memory?: string;
   maxAttempts?: number;
   timeoutMs?: number;
   now?: () => string;
 }
 
 export function buildLeadPrompt(
-  o: { workers: AgentProfile[]; adapters?: string[] },
+  o: { workers: AgentProfile[]; adapters?: string[]; memory?: string },
   messages: { role: string; text: string }[],
   current?: Plan,
   fix?: string[],
@@ -61,6 +64,8 @@ export function buildLeadPrompt(
 - Reply in the user's language.`,
     `## Workers\n${workers}`,
   ];
+  const mem = memorySection(o.memory);
+  if (mem) parts.push(mem);
   if (current)
     parts.push(
       `## Current plan (revise it if the user asks for changes)\n\`\`\`json\n${JSON.stringify({ goal: current.goal, tasks: current.tasks.map(({ id, title, brief, scope, acceptance, dependsOn, assignee }) => ({ id, title, brief, scope, acceptance, dependsOn, assignee })) }, null, 2)}\n\`\`\``,
@@ -122,7 +127,12 @@ export class PlanningSession {
     let fix: string[] | undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
       const state = projectRun(this.o.runId, this.o.store.read(this.o.runId));
-      const prompt = buildLeadPrompt({ workers: this.o.workers }, state.messages, state.plan, fix);
+      const prompt = buildLeadPrompt(
+        { workers: this.o.workers, memory: this.o.memory },
+        state.messages,
+        state.plan,
+        fix,
+      );
       const lead = this.o.lead;
       const res = await withAccountFailover(
         lead.adapter,

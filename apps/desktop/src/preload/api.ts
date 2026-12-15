@@ -63,6 +63,9 @@ export interface OrhoApi {
   createRun(input: NewRunInput): Promise<string>;
   sendMessage(runId: string, text: string): Promise<void>;
   approveRun(runId: string): Promise<void>;
+  /** Project memory: private notes (editable) and notes committed in the repo's .orhoai/memory.md. */
+  getMemory(repo: string): Promise<{ notes: string; shared: string }>;
+  setMemory(repo: string, text: string): Promise<void>;
   /** A task's committed changes as a unified diff ("" if none). */
   taskDiff(runId: string, taskId: string): Promise<string>;
   /** Send a finished task back to its worker with review comments. */

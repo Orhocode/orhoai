@@ -276,8 +276,62 @@ export function NewRun({ onCreated }: { onCreated: (runId: string) => void }) {
             </div>
             <p className="muted small">{t("team.gatesHint")}</p>
           </details>
+          {repo && <MemoryEditor repo={repo} />}
         </div>
       )}
     </div>
+  );
+}
+
+/** What OrhoAI remembers about the chosen project; the lead adds notes after each run. */
+function MemoryEditor({ repo }: { repo: string }) {
+  const { t } = useI18n();
+  const [mem, setMem] = useState<{ notes: string; shared: string }>();
+  const [text, setText] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    window.orho.getMemory(repo).then((m) => {
+      setMem(m);
+      setText(m.notes);
+      setSaved(false);
+    });
+  }, [repo]);
+  if (!mem) return null;
+  const count = text.split("\n").filter((l) => l.trim()).length;
+  return (
+    <details className="advanced memory">
+      <summary>{t("memory.title", { n: count })}</summary>
+      <p className="muted small">{t("memory.lede")}</p>
+      {mem.shared.trim() && (
+        <>
+          <span className="muted small">{t("memory.shared")}</span>
+          <pre className="md-code">{mem.shared.trim()}</pre>
+        </>
+      )}
+      <textarea
+        rows={Math.min(14, Math.max(4, count + 2))}
+        placeholder={t("memory.placeholder")}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setSaved(false);
+        }}
+      />
+      <div className="row-end">
+        {saved && <span className="muted small">{t("memory.saved")}</span>}
+        <button
+          className="btn ghost"
+          disabled={text === mem.notes}
+          onClick={async () => {
+            await window.orho.setMemory(repo, text);
+            setMem({ ...mem, notes: text.trim() ? text.trim() + "\n" : "" });
+            setText(text.trim() ? text.trim() + "\n" : "");
+            setSaved(true);
+          }}
+        >
+          {t("memory.save")}
+        </button>
+      </div>
+    </details>
   );
 }

@@ -1415,3 +1415,31 @@ h1 {
   text-decoration: line-through;
   text-decoration-color: rgba(240, 179, 94, 0.5);
 }
+
+/* Project memory */
+.memory textarea {
+  width: 100%;
+  resize: vertical;
+  margin-top: 8px;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font:
+    13px/1.5 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+}
+.memory textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.row-end {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}

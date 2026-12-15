@@ -16,6 +16,7 @@ export * from "./executor.js";
 export * from "./failover.js";
 export * from "./gates.js";
 export * from "./lead.js";
+export * from "./memory.js";
 export * from "./orchestrator.js";
 export * from "./plan.js";
 export * from "./reassign.js";

@@ -33,6 +33,8 @@ export interface OrchestratorOptions {
   /** The lead reviews every change before it counts as done. */
   review?: Reviewer;
   defaultGates?: string[];
+  /** What OrhoAI remembers about this project; shown to every worker. */
+  memory?: string;
   /** Hand a task that failed all its attempts to another worker. Default true. */
   reassign?: boolean;
   agentTimeoutMs?: number;
@@ -239,6 +241,7 @@ export class Orchestrator {
       accounts: this.o.accounts,
       review: this.o.review,
       defaultGates: this.o.defaultGates,
+      memory: this.o.memory,
       agentTimeoutMs: this.o.agentTimeoutMs,
       gateTimeoutMs: this.o.gateTimeoutMs,
       now: this.o.now,

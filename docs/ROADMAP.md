@@ -24,7 +24,7 @@
 - [x] Usage & limits screen, quota detection and automatic account switching (workers and lead)
 - [ ] Budgets (spending caps per run / agent)
 - [ ] Approval queue for risky actions
-- [ ] Project memory (`.orhoai/memory`)
+- [x] Project memory (private notes per project + shared `.orhoai/memory.md`)
 - [ ] Kanban board view
 - [ ] Interactive PTY panes, split view, command palette
 

@@ -16,6 +16,13 @@ const en = {
   "diff.notYet": "You can comment on lines once the run has finished.",
   "diff.lastSent": "Last comments you sent:",
   "run.reassigned": "Handed over after {from} failed all its attempts",
+  "memory.title": "Project memory ({n} notes)",
+  "memory.lede":
+    "The lead and every worker read these notes. After each run the lead adds what it learned (commands, conventions, your preferences). Stored in your OrhoAI folder, not in the repo.",
+  "memory.shared": "Shared notes from the repo (.orhoai/memory.md):",
+  "memory.placeholder": "- Run tests with npm test\n- Use TypeScript strict mode\n- Never touch the legacy/ folder",
+  "memory.save": "Save",
+  "memory.saved": "Saved",
   "nav.usage": "Usage & limits",
   "usage.title": "Usage & limits",
   "usage.lede":
@@ -169,6 +176,13 @@ const tr: Record<Key, string> = {
   "diff.notYet": "Çalışma bittiğinde satırlara yorum yazabilirsin.",
   "diff.lastSent": "Son gönderdiğin yorumlar:",
   "run.reassigned": "{from} tüm denemelerde başarısız olunca devredildi",
+  "memory.title": "Proje hafızası ({n} not)",
+  "memory.lede":
+    "Şef ve tüm işçiler bu notları okur. Her çalışmadan sonra şef öğrendiklerini ekler (komutlar, kurallar, tercihlerin). Repoda değil, OrhoAI klasöründe saklanır.",
+  "memory.shared": "Repodaki ortak notlar (.orhoai/memory.md):",
+  "memory.placeholder": "- Testler npm test ile çalışır\n- TypeScript strict mod kullan\n- legacy/ klasörüne dokunma",
+  "memory.save": "Kaydet",
+  "memory.saved": "Kaydedildi",
   "nav.usage": "Kullanım ve limitler",
   "usage.title": "Kullanım ve limitler",
   "usage.lede":

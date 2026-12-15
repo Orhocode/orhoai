@@ -20,6 +20,20 @@ const api: OrhoApi = {
     ipcRenderer.on("run:open", h);
     return () => ipcRenderer.removeListener("run:open", h);
   },
+  openTerminal: (o) => ipcRenderer.invoke("pty:open", o),
+  writeTerminal: (id, data) => ipcRenderer.send("pty:write", id, data),
+  resizeTerminal: (id, cols, rows) => ipcRenderer.send("pty:resize", id, cols, rows),
+  killTerminal: (id) => ipcRenderer.send("pty:kill", id),
+  onTerminalData: (listener) => {
+    const h = (_e: unknown, id: string, data: string) => listener(id, data);
+    ipcRenderer.on("pty:data", h);
+    return () => ipcRenderer.removeListener("pty:data", h);
+  },
+  onTerminalExit: (listener) => {
+    const h = (_e: unknown, id: string, code: number) => listener(id, code);
+    ipcRenderer.on("pty:exit", h);
+    return () => ipcRenderer.removeListener("pty:exit", h);
+  },
   taskDiff: (runId, taskId) => ipcRenderer.invoke("runs:diff", runId, taskId),
   reviseTask: (runId, taskId, comments) => ipcRenderer.invoke("runs:revise", runId, taskId, comments),
   cancelRun: (runId) => ipcRenderer.invoke("runs:cancel", runId),

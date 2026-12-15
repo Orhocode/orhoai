@@ -3,6 +3,7 @@ import type { Task } from "@orhoai/shared";
 import type { RunState } from "@orhoai/core/projection";
 import { IconBranch, IconCheck, IconCopy, IconFolder, IconSend, IconStop } from "./icons";
 import { DiffReview } from "./DiffReview";
+import { TerminalPane } from "./TerminalPane";
 import { Markdown } from "./Markdown";
 import { agentColor, money } from "./format";
 import { useI18n } from "./i18n";
@@ -127,7 +128,14 @@ export function RunView({ runId }: { runId: string }) {
           )}
         </section>
         {state.phase !== "planning" && current && (
-          <Inspector runId={runId} task={current} state={state} busy={busy} color={colorOf[current.assignee ?? ""]} />
+          <Inspector
+            runId={runId}
+            task={current}
+            state={state}
+            busy={busy}
+            color={colorOf[current.assignee ?? ""]}
+            agentName={AGENT_NAMES[cfg?.workers.find((w) => w.id === current.assignee)?.adapter ?? ""]}
+          />
         )}
       </div>
     </div>
@@ -216,6 +224,14 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
     </section>
   );
 }
+
+/** Agent CLIs whose sessions can be resumed in a terminal (see AgentAdapter.resumeCommand). */
+const AGENT_NAMES: Record<string, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  opencode: "OpenCode",
+};
 
 type BoardView = "steps" | "kanban";
 
@@ -357,15 +373,18 @@ function Inspector({
   state,
   busy,
   color,
+  agentName,
 }: {
   runId: string;
   task: Task;
   state: RunState;
   busy: boolean;
   color?: string;
+  /** The task agent's name, for "resume its session"; undefined if it cannot resume. */
+  agentName?: string;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<"output" | "brief" | "changes">("output");
+  const [tab, setTab] = useState<"output" | "brief" | "changes" | "terminal">("output");
   const out = state.output[task.id] ?? "";
   const box = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
@@ -373,7 +392,7 @@ function Inspector({
     if (box.current && stick.current) box.current.scrollTop = box.current.scrollHeight;
   }, [out, task.id]);
   return (
-    <aside className={`inspector ${tab === "changes" ? "wide" : ""}`}>
+    <aside className={`inspector ${tab === "changes" || tab === "terminal" ? "wide" : ""}`}>
       <div className="insp-head">
         <span className="swatch" style={{ background: color }} />
         <div className="insp-title">
@@ -394,8 +413,13 @@ function Inspector({
         <button className={tab === "changes" ? "on" : ""} onClick={() => setTab("changes")}>
           {t("insp.changes")}
         </button>
+        <button className={tab === "terminal" ? "on" : ""} onClick={() => setTab("terminal")}>
+          {t("insp.terminal")}
+        </button>
       </div>
-      {tab === "changes" ? (
+      {tab === "terminal" ? (
+        <TerminalPane runId={runId} taskId={task.id} agent={agentName} />
+      ) : tab === "changes" ? (
         <DiffReview
           runId={runId}
           task={task}

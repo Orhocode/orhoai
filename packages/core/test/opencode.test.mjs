@@ -52,3 +52,33 @@ test("claudeStreamEvents renders tool calls and text and reads cost and tokens f
   assert.equal(ev.summary, "Done.");
   assert.deepEqual(claudeUsage(undefined), { inputTokens: 0, outputTokens: 0 });
 });
+
+test("resume finds the session of this exact worktree", async () => {
+  const { newestSessionIn, findCodexSession, samePath } = await import("@orhoai/adapters");
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const wt = join(tmpdir(), "wt", "run-1", "task-a");
+  const other = join(tmpdir(), "wt", "run-2", "task-b");
+  assert.equal(
+    newestSessionIn(wt, [
+      { id: "s-other", directory: other, updated: 30 },
+      { id: "s-old", directory: wt, updated: 10 },
+      { id: "s-new", directory: wt.toUpperCase() === wt ? wt : wt, updated: 20 },
+      { id: 5, directory: wt, updated: 99 },
+    ]),
+    "s-new",
+  );
+  assert.equal(newestSessionIn(wt, []), undefined);
+  assert.ok(samePath(wt + "/", wt));
+
+  const home = mkdtempSync(join(tmpdir(), "codex-home-"));
+  const day = join(home, "sessions", "2026", "12", "15");
+  mkdirSync(day, { recursive: true });
+  const meta = (id, cwd) => JSON.stringify({ type: "session_meta", payload: { id, session_id: id, cwd } }) + "\n{}\n";
+  writeFileSync(join(day, "rollout-2026-12-15T10-00-00-a.jsonl"), meta("mine-old", wt));
+  writeFileSync(join(day, "rollout-2026-12-15T11-00-00-b.jsonl"), meta("mine-new", wt));
+  writeFileSync(join(day, "rollout-2026-12-15T12-00-00-c.jsonl"), meta("theirs", other));
+  assert.equal(findCodexSession(home, wt), "mine-new");
+  assert.equal(findCodexSession(home, join(tmpdir(), "nowhere")), undefined);
+});

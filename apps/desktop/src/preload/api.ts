@@ -70,6 +70,19 @@ export interface OrhoApi {
   resolveApproval(runId: string, id: string, approved: boolean, note?: string): Promise<{ error?: string }>;
   /** The main process asks to show a run (e.g. after a notification click). */
   onOpenRun(listener: (runId: string) => void): () => void;
+  /** A shell in a task's worktree (or the repo); `resume` starts the task agent's session there. */
+  openTerminal(o: {
+    runId: string;
+    taskId?: string;
+    resume?: boolean;
+    cols?: number;
+    rows?: number;
+  }): Promise<{ id?: string; cwd?: string; worktree?: boolean; error?: string }>;
+  writeTerminal(id: string, data: string): void;
+  resizeTerminal(id: string, cols: number, rows: number): void;
+  killTerminal(id: string): void;
+  onTerminalData(listener: (id: string, data: string) => void): () => void;
+  onTerminalExit(listener: (id: string, code: number) => void): () => void;
   /** A task's committed changes as a unified diff ("" if none). */
   taskDiff(runId: string, taskId: string): Promise<string>;
   /** Send a finished task back to its worker with review comments. */

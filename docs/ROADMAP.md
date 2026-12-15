@@ -26,7 +26,8 @@
 - [x] Approval queue for risky changes (dependencies, deletions, CI, secrets)
 - [x] Project memory (private notes per project + shared `.orhoai/memory.md`)
 - [x] Kanban board view (switch between dependency steps and status columns)
-- [ ] Interactive PTY panes, split view, command palette
+- [x] Interactive terminal panes (shell in a task worktree; resume the agent's own session there)
+- [ ] Split view, command palette
 
 ## Phase 3 — Ecosystem
 

@@ -123,6 +123,10 @@ export const claudeCode: AgentAdapter = {
     // Claude Code has no quota command; it reports limits while it runs. Show the last seen.
     return readClaudeQuota(env?.CLAUDE_CONFIG_DIR);
   },
+  async resume() {
+    // Claude Code keeps sessions per folder: --continue picks this worktree's last one.
+    return ["claude", "--continue"];
+  },
   async detect() {
     const version = await cliVersion("claude");
     return { installed: !!version, version };

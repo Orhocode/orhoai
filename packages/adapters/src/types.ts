@@ -100,6 +100,12 @@ export interface AgentAdapter {
   /** Executable name. */
   readonly command: string;
   readonly accounts: AccountSupport;
+  /**
+   * The command that opens the CLI's interactive session where the last headless run in
+   * `cwd` left off, so a person can take over inside a task's worktree. Undefined if the
+   * CLI has no session for that folder.
+   */
+  resume?(cwd: string, env?: Record<string, string>): Promise<string[] | undefined>;
   /** Is the CLI installed? */
   detect(): Promise<{ installed: boolean; version?: string; detail?: string }>;
   /** Models the signed-in account can use (env selects the account). */

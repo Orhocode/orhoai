@@ -1,5 +1,6 @@
 import type { AgentAdapter } from "./types.js";
-import { capture, cliVersion, runCli } from "./cli.js";
+import { capture, cliVersion, collect, runCli } from "./cli.js";
+import { newestSessionIn, parseJsonArray } from "./sessions.js";
 
 interface OpenCodeEvent {
   type?: string;
@@ -77,6 +78,13 @@ export const openCode: AgentAdapter = {
     mode: "single",
     loginCommand: ["opencode", "auth", "login"],
     logoutCommand: ["opencode", "auth", "logout"],
+  },
+  async resume(cwd, env) {
+    // OpenCode groups sessions by repository (all worktrees share one), so --continue could
+    // open another task's session. Pick the newest session started in this exact folder.
+    const r = await collect("opencode", ["session", "list", "--format", "json"], cwd, { env, timeoutMs: 30_000 });
+    const id = newestSessionIn(cwd, parseJsonArray(r.stdout));
+    return id ? ["opencode", "--session", id] : undefined;
   },
   async detect() {
     const version = await cliVersion("opencode");

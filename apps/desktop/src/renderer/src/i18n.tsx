@@ -42,6 +42,16 @@ const en = {
   "kanban.review": "Review",
   "kanban.done": "Done",
   "kanban.stopped": "Failed / cancelled",
+  "insp.terminal": "Terminal",
+  "term.ledeTask":
+    "A shell in this task's worktree. Run its checks, look around, or pick up where the agent left off: its own session opens here with the same account.",
+  "term.ledeRepo": "A shell in the run's repository.",
+  "term.open": "Open a terminal",
+  "term.resume": "Continue the {agent} session",
+  "term.inWorktree": "Task worktree",
+  "term.inRepo": "Repository",
+  "term.reopen": "Open again",
+  "term.close": "Close",
   "nav.usage": "Usage & limits",
   "usage.title": "Usage & limits",
   "usage.lede":
@@ -231,6 +241,16 @@ const tr: Record<Key, string> = {
   "kanban.review": "İncelemede",
   "kanban.done": "Bitti",
   "kanban.stopped": "Başarısız / iptal",
+  "insp.terminal": "Terminal",
+  "term.ledeTask":
+    "Bu görevin worktree'sinde bir terminal. Kontrollerini çalıştırabilir, dosyalara bakabilir ya da ajanın kaldığı yerden devam edebilirsin: ajanın kendi oturumu aynı hesapla burada açılır.",
+  "term.ledeRepo": "Çalışmanın reposunda bir terminal.",
+  "term.open": "Terminal aç",
+  "term.resume": "{agent} oturumuna devam et",
+  "term.inWorktree": "Görev worktree'si",
+  "term.inRepo": "Repo",
+  "term.reopen": "Yeniden aç",
+  "term.close": "Kapat",
   "nav.usage": "Kullanım ve limitler",
   "usage.title": "Kullanım ve limitler",
   "usage.lede":

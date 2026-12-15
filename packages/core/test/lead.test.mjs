@@ -316,6 +316,7 @@ test("revise: user comments send a finished task back to its worker, then re-int
   const s = projectRun("r1", store.read("r1"));
   assert.equal(s.phase, "finished");
   assert.deepEqual(s.tasks.a.feedback, [{ file: "a.txt", line: 1, text: "Say v2." }]);
+  assert.equal(s.tasks.a.attempts, 1, "a revision counts its own attempts");
   assert.match(s.decisions.at(-1).message, /merged into orhoai\/r1\/_integration/);
 });
 

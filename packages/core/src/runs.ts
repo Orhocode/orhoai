@@ -157,6 +157,25 @@ export class RunManager {
     };
   }
 
+  /**
+   * Where to open a terminal for a task: its worktree while it exists, else the repository.
+   * Also the task's agent, for resuming its session there.
+   */
+  terminalTarget(runId: string, taskId?: string): { cwd: string; adapter?: AgentAdapter; worktree: boolean } {
+    const cfg = this.config(runId);
+    if (!taskId) return { cwd: cfg.repo, worktree: false };
+    if (!/^[\w-]+$/.test(taskId)) throw new Error("Invalid task id.");
+    const s = projectRun(runId, this.store.read(runId));
+    const task = s.tasks[taskId];
+    const worker = cfg.workers.find((w) => w.id === task?.assignee);
+    const wt = new WorktreeManager(cfg.repo, this.home).list().find((w) => w.runId === runId && w.taskId === taskId);
+    return {
+      cwd: wt?.path ?? cfg.repo,
+      adapter: worker ? this.adapters.find((a) => a.key === worker.adapter) : undefined,
+      worktree: !!wt,
+    };
+  }
+
   /** The user answers a pending approval (approve or reject, with an optional note). */
   resolveApproval(runId: string, id: string, approved: boolean, note?: string): void {
     if (!this.approvals.resolve(runId, id, { approved, note: note?.trim() || undefined }))

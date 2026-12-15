@@ -1568,3 +1568,42 @@ input[type="number"] {
 .board.kanban .column.done .col-head {
   color: var(--ok);
 }
+
+/* Terminal panes */
+.term-start {
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.term-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.term-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.term-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.term-bar .grow {
+  flex: 1;
+}
+.term-box {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 0 0 8px;
+  background: #101218;
+}
+.xterm-host {
+  width: 100%;
+  height: 100%;
+}

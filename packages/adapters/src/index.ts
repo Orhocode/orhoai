@@ -6,6 +6,7 @@ import { gemini } from "./gemini.js";
 import { openCode, openCodeEvents } from "./opencode.js";
 
 export * from "./types.js";
+export { findCodexSession, newestSessionIn, samePath } from "./sessions.js";
 export {
   claudeQuotaFile,
   claudeWindowLabel,

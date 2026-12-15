@@ -15,6 +15,9 @@ export const antigravity: AgentAdapter = {
   displayName: "Antigravity CLI",
   command: "agy",
   accounts: { mode: "single", loginCommand: ["agy", "login"], logoutCommand: ["agy", "logout"] },
+  async resume() {
+    return ["agy", "--continue"];
+  },
   async detect() {
     const version = await cliVersion("agy");
     return { installed: !!version, version };

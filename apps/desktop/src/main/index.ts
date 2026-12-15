@@ -6,6 +6,7 @@ import type { ReviewComment } from "@orhoai/shared";
 import type { AccountView, AgentView } from "../preload/api";
 import { captureDocs } from "./capture";
 import { openTerminal } from "./terminal";
+import { Terminals } from "./pty";
 
 let win: BrowserWindow | undefined;
 const send = (channel: string, ...args: unknown[]) => {
@@ -13,6 +14,10 @@ const send = (channel: string, ...args: unknown[]) => {
 };
 const runs = new RunManager({ onBusy: (runId, busy) => send("run:busy", runId, busy) });
 const accounts = runs.accounts;
+const terminals = new Terminals(
+  (id, data) => send("pty:data", id, data),
+  (id, code) => send("pty:exit", id, code),
+);
 runs.store.subscribe((e) => {
   send("run:event", e);
   // An approval blocks a task until the user answers: tell them even if the window is in the background.
@@ -209,4 +214,34 @@ app.whenReady().then(() => {
   createWindow();
   app.on("activate", () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
-app.on("window-all-closed", () => process.platform !== "darwin" && app.quit());
+app.on("window-all-closed", () => {
+  terminals.killAll();
+  if (process.platform !== "darwin") app.quit();
+});
+
+/**
+ * A terminal in a task's worktree (or the run's repository). With `resume`, it starts the
+ * task agent's own session there, signed in to the same account OrhoAI used.
+ */
+ipcMain.handle(
+  "pty:open",
+  async (_e, o: { runId: string; taskId?: string; resume?: boolean; cols?: number; rows?: number }) => {
+    try {
+      const target = runs.terminalTarget(o.runId, o.taskId);
+      const env = target.adapter ? accounts.env(target.adapter) : {};
+      let command: string | undefined;
+      if (o.resume) {
+        const cmd = target.worktree ? await target.adapter?.resume?.(target.cwd, env) : undefined;
+        if (!cmd) return { error: "No earlier session of this task's agent was found in its worktree." };
+        command = cmd.join(" ");
+      }
+      const id = terminals.open({ cwd: target.cwd, env, command, cols: o.cols, rows: o.rows });
+      return { id, cwd: target.cwd, worktree: target.worktree };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  },
+);
+ipcMain.on("pty:write", (_e, id: string, data: string) => terminals.write(id, data));
+ipcMain.on("pty:resize", (_e, id: string, cols: number, rows: number) => terminals.resize(id, cols, rows));
+ipcMain.on("pty:kill", (_e, id: string) => terminals.kill(id));

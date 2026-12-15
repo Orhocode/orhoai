@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { AgentAdapter, ModelOption } from "./types.js";
 import { capture, cliVersion, runCli } from "./cli.js";
 import { readCodexQuota } from "./quota.js";
+import { findCodexSession } from "./sessions.js";
 
 /** OpenAI Codex CLI in non-interactive mode: `codex exec`. Accounts isolated by CODEX_HOME. */
 export const codex: AgentAdapter = {
@@ -15,6 +16,12 @@ export const codex: AgentAdapter = {
     envVar: "CODEX_HOME",
     loginCommand: ["codex", "login"],
     logoutCommand: ["codex", "logout"],
+  },
+  async resume(cwd, env) {
+    // `codex resume --last` is the newest session anywhere; find the newest one in this folder.
+    const home = env?.CODEX_HOME ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
+    const id = findCodexSession(home, cwd);
+    return id ? ["codex", "resume", id] : undefined;
   },
   async detect() {
     const version = await cliVersion("codex");

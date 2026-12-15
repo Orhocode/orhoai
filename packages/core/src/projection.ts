@@ -87,7 +87,11 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
     }
     case "task.feedback": {
       const t = s.tasks[e.taskId];
-      if (t) t.feedback = e.comments;
+      if (t) {
+        t.feedback = e.comments;
+        // A revision starts with fresh attempts.
+        t.attempts = 0;
+      }
       break;
     }
     case "task.status": {

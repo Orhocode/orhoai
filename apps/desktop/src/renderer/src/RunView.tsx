@@ -143,7 +143,10 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
     window.orho.sendMessage(runId, text.trim());
     setText("");
   };
-  const decisions = planning ? [] : state.decisions;
+  // While planning, only account switches matter (the lead's own quota ran out).
+  const decisions = planning
+    ? state.decisions.filter((d) => /switched to account|account has quota left/.test(d.message))
+    : state.decisions;
   return (
     <section className="chat">
       <div className="chat-scroll">

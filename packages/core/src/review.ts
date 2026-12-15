@@ -1,3 +1,4 @@
+import type { AccountStore } from "./accounts.js";
 import type { AgentAdapter } from "@orhoai/adapters";
 import type { Task } from "@orhoai/shared";
 
@@ -80,5 +81,7 @@ export interface Reviewer {
   adapter: AgentAdapter;
   model?: string;
   env?: Record<string, string>;
+  /** When set, the lead uses the agent's active account and switches accounts on usage limits. */
+  accounts?: AccountStore;
   timeoutMs?: number;
 }

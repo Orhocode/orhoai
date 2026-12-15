@@ -14,7 +14,7 @@ import {
   type ReviewVerdict,
 } from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
-import { AccountFailover, isLimitError, quotaExhausted } from "./failover.js";
+import { AccountFailover, isLimitError, quotaExhausted, withAccountFailover } from "./failover.js";
 import { changedFiles, revertWorktree } from "./worktree-guard.js";
 import type { WorktreeManager } from "./worktrees.js";
 
@@ -231,15 +231,23 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       emit({ type: "task.status", taskId: task.id, status: "reviewing", at: now() });
       let verdict: ReviewVerdict;
       try {
-        const r = await o.review.adapter.ask!<ReviewVerdict>({
-          prompt: buildReviewPrompt(task, diff, { outOfScope: outOfScope(task, changed), checks: gates }),
-          cwd: wt.path,
-          schema: reviewSchema,
-          model: o.review.model,
-          env: o.review.env,
-          timeoutMs: o.review.timeoutMs ?? 10 * 60_000,
-          signal,
-        });
+        const review = o.review;
+        const r = await withAccountFailover(
+          review.adapter,
+          o.failover === false ? undefined : review.accounts,
+          (env) =>
+            review.adapter.ask!<ReviewVerdict>({
+              prompt: buildReviewPrompt(task, diff, { outOfScope: outOfScope(task, changed), checks: gates }),
+              cwd: wt.path,
+              schema: reviewSchema,
+              model: review.model,
+              env,
+              timeoutMs: review.timeoutMs ?? 10 * 60_000,
+              signal,
+            }),
+          (message) => emit({ type: "lead.decision", runId: o.runId, message, at: now() }),
+          review.env,
+        );
         emit({
           type: "agent.usage",
           agentId: "lead",

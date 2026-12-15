@@ -122,3 +122,52 @@ test("a worker that hits its limit is rerun on another account", async () => {
   const state = projectRun("r1", store.read("r1"));
   assert.ok(state.decisions.some((d) => /switched to account "backup"/.test(d.message)));
 });
+
+test("the lead switches accounts when planning hits a usage limit", async () => {
+  const { PlanningSession } = await import("../dist/index.js");
+  const accounts = new AccountStore(tmp("orhoai-acc-"));
+  const calls = [];
+  const lead = {
+    ...agent(new Set(), () => ({ exitCode: 0 })),
+    ask: async (req) => {
+      calls.push(req.env.FAKE_HOME ?? "default");
+      if (!req.env.FAKE_HOME) throw new Error("Claude Code returned no structured answer: You've hit your usage limit");
+      return { data: { reply: "What should it do?", plan: null } };
+    },
+  };
+  const spare = accounts.add(lead, "spare");
+  const store = new FileEventStore(tmp("orhoai-ev-"));
+  const session = new PlanningSession({
+    runId: "r1",
+    store,
+    repo: ".",
+    lead: { adapter: lead, accounts },
+    workers: [{ id: "w", adapter: "fake", displayName: "W", role: "worker", permission: "auto" }],
+  });
+  const r = await session.start("Build it");
+  assert.equal(r.reply, "What should it do?");
+  assert.deepEqual(calls, ["default", accounts.dir(spare)]);
+  const state = projectRun("r1", store.read("r1"));
+  assert.ok(state.decisions.some((d) => /lead switched to account "spare"/.test(d.message)));
+});
+
+test("a non-limit lead error is not retried on another account", async () => {
+  const { withAccountFailover } = await import("../dist/index.js");
+  const accounts = new AccountStore(tmp("orhoai-acc-"));
+  const a = agent(new Set(), () => ({ exitCode: 0 }));
+  accounts.add(a, "spare");
+  let n = 0;
+  await assert.rejects(
+    withAccountFailover(
+      a,
+      accounts,
+      async () => {
+        n++;
+        throw new Error("Expected JSON output, got: nonsense");
+      },
+      () => {},
+    ),
+    /Expected JSON/,
+  );
+  assert.equal(n, 1);
+});

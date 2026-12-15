@@ -273,7 +273,12 @@ export class RunManager {
 
   private lead(cfg: RunConfig) {
     const adapter = this.adapter(cfg.lead);
-    return { adapter, model: cfg.leadModel ?? this.accounts.model(adapter), env: this.accounts.env(adapter) };
+    return {
+      adapter,
+      model: cfg.leadModel ?? this.accounts.model(adapter),
+      env: this.accounts.env(adapter),
+      accounts: this.accounts,
+    };
   }
 
   private session(cfg: RunConfig) {

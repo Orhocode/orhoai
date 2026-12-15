@@ -1,3 +1,5 @@
+import type { AccountStore } from "./accounts.js";
+import { withAccountFailover } from "./failover.js";
 import type { AgentAdapter } from "@orhoai/adapters";
 import type { AgentProfile, Plan, RunId } from "@orhoai/shared";
 import type { EventStore } from "./event-store.js";
@@ -27,7 +29,8 @@ export interface PlanningOptions {
   store: EventStore;
   /** The user's repository; the lead reads it (read-only) to plan. */
   repo: string;
-  lead: { adapter: AgentAdapter; model?: string; env?: Record<string, string> };
+  /** With `accounts`, the lead uses the agent's active account and switches on usage limits. */
+  lead: { adapter: AgentAdapter; model?: string; env?: Record<string, string>; accounts?: AccountStore };
   workers: AgentProfile[];
   maxAttempts?: number;
   timeoutMs?: number;
@@ -120,15 +123,24 @@ export class PlanningSession {
     for (let attempt = 0; attempt < 2; attempt++) {
       const state = projectRun(this.o.runId, this.o.store.read(this.o.runId));
       const prompt = buildLeadPrompt({ workers: this.o.workers }, state.messages, state.plan, fix);
-      const res = await this.o.lead.adapter.ask!<LeadTurn>({
-        prompt,
-        cwd: this.o.repo,
-        schema: leadTurnSchema,
-        model: this.o.lead.model,
-        env: this.o.lead.env,
-        timeoutMs: this.o.timeoutMs ?? 10 * 60_000,
-        signal,
-      });
+      const lead = this.o.lead;
+      const res = await withAccountFailover(
+        lead.adapter,
+        lead.accounts,
+        (env) =>
+          lead.adapter.ask!<LeadTurn>({
+            prompt,
+            cwd: this.o.repo,
+            schema: leadTurnSchema,
+            model: lead.model,
+            env,
+            timeoutMs: this.o.timeoutMs ?? 10 * 60_000,
+            signal,
+          }),
+        (message) =>
+          this.o.store.append(this.o.runId, { type: "lead.decision", runId: this.o.runId, message, at: this.now() }),
+        lead.env,
+      );
       this.o.store.append(this.o.runId, {
         type: "agent.usage",
         agentId: "lead",

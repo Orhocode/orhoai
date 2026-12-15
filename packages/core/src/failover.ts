@@ -66,3 +66,35 @@ export class AccountFailover {
     return undefined;
   }
 }
+
+/**
+ * Run a lead call (planning or review) on the agent's active account. If it fails with a
+ * usage-limit error, make the next account with quota left active and try again.
+ * Without an account store this is just `call(env)`.
+ */
+export async function withAccountFailover<T>(
+  adapter: AgentAdapter,
+  accounts: AccountStore | undefined,
+  call: (env: Record<string, string>) => Promise<T>,
+  log: (message: string) => void,
+  fallbackEnv: Record<string, string> = {},
+): Promise<T> {
+  if (!accounts) return call(fallbackEnv);
+  const failover = new AccountFailover(accounts);
+  const tried = new Set<string>();
+  for (;;) {
+    try {
+      return await call(accounts.env(adapter));
+    } catch (err) {
+      if (!isLimitError(String((err as Error)?.message ?? err))) throw err;
+      const from = failover.label(accounts.activeId(adapter.key));
+      const to = await failover.switchFrom(adapter, tried);
+      log(
+        to
+          ? `${adapter.displayName} account "${from}" hit its usage limit; the lead switched to account "${failover.label(to)}".`
+          : `${adapter.displayName} account "${from}" hit its usage limit, and no other ${adapter.displayName} account has quota left.`,
+      );
+      if (!to) throw err;
+    }
+  }
+}

@@ -25,7 +25,7 @@
 - [x] Budgets (spending and token caps per run)
 - [x] Approval queue for risky changes (dependencies, deletions, CI, secrets)
 - [x] Project memory (private notes per project + shared `.orhoai/memory.md`)
-- [ ] Kanban board view
+- [x] Kanban board view (switch between dependency steps and status columns)
 - [ ] Interactive PTY panes, split view, command palette
 
 ## Phase 3 — Ecosystem

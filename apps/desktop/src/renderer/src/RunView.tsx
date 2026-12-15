@@ -217,6 +217,17 @@ function Chat({ runId, state, busy }: { runId: string; state: RunState; busy: bo
   );
 }
 
+type BoardView = "steps" | "kanban";
+
+/** Kanban columns: where each task status goes. */
+const KANBAN: { key: "queued" | "working" | "review" | "done" | "stopped"; statuses: Task["status"][] }[] = [
+  { key: "queued", statuses: ["draft", "queued"] },
+  { key: "working", statuses: ["running", "verifying"] },
+  { key: "review", statuses: ["reviewing", "needs-human"] },
+  { key: "done", statuses: ["done"] },
+  { key: "stopped", statuses: ["failed", "cancelled"] },
+];
+
 function Board({
   tasks,
   colorOf,
@@ -229,8 +240,15 @@ function Board({
   onSelect: (id: string) => void;
 }) {
   const { t: tr } = useI18n();
-  // Columns by dependency depth: a task sits one column right of its deepest dependency.
-  const columns = useMemo(() => {
+  const [view, setView] = useState<BoardView>(() =>
+    localStorage.getItem("orhoai.board") === "kanban" ? "kanban" : "steps",
+  );
+  const pick = (v: BoardView) => {
+    localStorage.setItem("orhoai.board", v);
+    setView(v);
+  };
+  // Steps: a task sits one column right of its deepest dependency.
+  const steps = useMemo(() => {
     const byId = new Map(tasks.map((t) => [t.id, t]));
     const depth = new Map<string, number>();
     const d = (t: Task): number => {
@@ -241,50 +259,95 @@ function Board({
     };
     const cols: Task[][] = [];
     for (const t of tasks) (cols[d(t)] ??= []).push(t);
-    return cols;
-  }, [tasks]);
+    return cols.map((col, i) => ({
+      key: `step-${i}`,
+      title: i === 0 ? tr("run.start") : tr("run.step", { n: i + 1 }),
+      tasks: col,
+    }));
+  }, [tasks, tr]);
+  const kanban = useMemo(
+    () =>
+      KANBAN.map((c) => ({
+        key: c.key,
+        title: tr(`kanban.${c.key}`),
+        tasks: tasks.filter((t) => c.statuses.includes(t.status)),
+      }))
+        // Failed / cancelled only shows when something is there; usually it would be an empty column.
+        .filter((c) => c.key !== "stopped" || c.tasks.length),
+    [tasks, tr],
+  );
+  const columns = view === "kanban" ? kanban : steps;
 
   return (
-    <div className="board">
-      {columns.map((col, i) => (
-        <div className="column" key={i}>
-          <div className="col-head">{i === 0 ? tr("run.start") : tr("run.step", { n: i + 1 })}</div>
-          {col.map((t) => (
-            <button
-              key={t.id}
-              className={`task ${t.status} ${selected === t.id ? "selected" : ""}`}
-              onClick={() => onSelect(t.id)}
-            >
-              <div className="task-top">
-                <span className={`status ${t.status}`}>
-                  {["running", "verifying", "reviewing"].includes(t.status) && <span className="spinner" />}
-                  {tr(`status.${t.status}`)}
-                </span>
-                {t.attempts > 1 && (
-                  <span className="attempts" title={tr("run.attempts")}>
-                    ×{t.attempts}
-                  </span>
-                )}
-              </div>
-              <div className="task-title">{t.title}</div>
-              <div className="task-foot">
-                {t.previousAssignees?.length ? (
-                  <span className="handed" title={tr("run.reassigned", { from: t.previousAssignees.join(", ") })}>
-                    {t.previousAssignees.join(" → ")} →
-                  </span>
-                ) : null}
-                <span className="assignee" style={{ ["--c" as string]: colorOf[t.assignee ?? ""] ?? "#888" }}>
-                  {t.assignee}
-                </span>
-                {t.dependsOn.length > 0 && (
-                  <span className="deps">{tr("run.after", { deps: t.dependsOn.join(", ") })}</span>
-                )}
-              </div>
-            </button>
-          ))}
-        </div>
-      ))}
+    <div className="board-area">
+      <div className="board-switch" role="group" aria-label={tr("board.view")}>
+        {(["steps", "kanban"] as BoardView[]).map((v) => (
+          <button key={v} className={view === v ? "on" : ""} onClick={() => pick(v)}>
+            {tr(`board.${v}`)}
+          </button>
+        ))}
+      </div>
+      <div className={`board ${view}`}>
+        {columns.map((col) => (
+          <div className={`column ${col.key}`} key={col.key}>
+            <div className="col-head">
+              {col.title}
+              {view === "kanban" && <span className="col-count">{col.tasks.length}</span>}
+            </div>
+            {col.tasks.map((t) => (
+              <TaskCard
+                key={t.id}
+                task={t}
+                color={colorOf[t.assignee ?? ""]}
+                selected={selected === t.id}
+                onSelect={onSelect}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
+  );
+}
+
+function TaskCard({
+  task: t,
+  color,
+  selected,
+  onSelect,
+}: {
+  task: Task;
+  color?: string;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const { t: tr } = useI18n();
+  return (
+    <button className={`task ${t.status} ${selected ? "selected" : ""}`} onClick={() => onSelect(t.id)}>
+      <div className="task-top">
+        <span className={`status ${t.status}`}>
+          {["running", "verifying", "reviewing"].includes(t.status) && <span className="spinner" />}
+          {tr(`status.${t.status}`)}
+        </span>
+        {t.attempts > 1 && (
+          <span className="attempts" title={tr("run.attempts")}>
+            ×{t.attempts}
+          </span>
+        )}
+      </div>
+      <div className="task-title">{t.title}</div>
+      <div className="task-foot">
+        {t.previousAssignees?.length ? (
+          <span className="handed" title={tr("run.reassigned", { from: t.previousAssignees.join(", ") })}>
+            {t.previousAssignees.join(" → ")} →
+          </span>
+        ) : null}
+        <span className="assignee" style={{ ["--c" as string]: color ?? "#888" }}>
+          {t.assignee}
+        </span>
+        {t.dependsOn.length > 0 && <span className="deps">{tr("run.after", { deps: t.dependsOn.join(", ") })}</span>}
+      </div>
+    </button>
   );
 }
 

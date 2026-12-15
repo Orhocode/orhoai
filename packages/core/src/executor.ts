@@ -14,6 +14,7 @@ import {
   type ReviewVerdict,
 } from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
+import { AccountFailover, isLimitError, quotaExhausted } from "./failover.js";
 import { changedFiles, revertWorktree } from "./worktree-guard.js";
 import type { WorktreeManager } from "./worktrees.js";
 
@@ -26,6 +27,8 @@ export interface ExecutorOptions {
   adapters: AgentAdapter[];
   /** Supplies each agent's active account (env + default model). */
   accounts?: AccountStore;
+  /** Switch to another account of the same agent when one runs out of quota. Default true. */
+  failover?: boolean;
   /** The lead reviews each change after its checks pass; without it, passing checks is enough. */
   review?: Reviewer;
   /** Run before each task's own acceptance commands, e.g. ["pnpm typecheck"]. */
@@ -101,6 +104,25 @@ export function buildWorkerPrompt(task: Task, previousFailure?: string, checkCom
 export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
   const now = o.now ?? (() => new Date().toISOString());
   const emit = (event: Parameters<EventStore["append"]>[1]) => o.store.append(o.runId, event);
+  const failover = o.accounts && o.failover !== false ? new AccountFailover(o.accounts) : undefined;
+  /** Accounts found out of quota during this run, per adapter. */
+  const exhausted = new Map<string, Set<string>>();
+  const switchAccount = async (adapter: AgentAdapter, why: string) => {
+    if (!failover || !o.accounts) return false;
+    const tried = exhausted.get(adapter.key) ?? new Set<string>();
+    exhausted.set(adapter.key, tried);
+    const from = failover.label(o.accounts.activeId(adapter.key));
+    const to = await failover.switchFrom(adapter, tried);
+    emit({
+      type: "lead.decision",
+      runId: o.runId,
+      message: to
+        ? `${adapter.displayName} account "${from}" ${why}; switched to account "${failover.label(to)}".`
+        : `${adapter.displayName} account "${from}" ${why}, and no other ${adapter.displayName} account has quota left.`,
+      at: now(),
+    });
+    return !!to;
+  };
 
   return async (task, { attempt, previousFailure, signal }) => {
     const profile = o.agents.find((a) => a.id === task.assignee);
@@ -116,25 +138,49 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       at: now(),
     });
 
-    const env = o.accounts?.env(adapter) ?? {};
-    const model = profile.model ?? o.accounts?.model(adapter);
     const checks = [...(o.defaultGates ?? []), ...task.acceptance];
     const checkCommand = checks.length
       ? writeCheckScript(join(o.worktrees.root, "_checks"), `${o.runId}-${task.id}`, wt.path, checks)
       : undefined;
-    const res = await adapter.run(
-      {
-        prompt: buildWorkerPrompt(task, previousFailure, checkCommand),
-        allowedCommands: checkCommand ? [checkCommand, ...checks] : [],
-        cwd: wt.path,
-        model,
-        permission: profile.permission,
-        env,
-        signal,
-        timeoutMs: o.agentTimeoutMs,
-      },
-      (chunk) => emit({ type: "agent.output", taskId: task.id, agentId: profile.id, chunk, at: now() }),
-    );
+
+    // Before starting, skip an account the CLI already reports as used up.
+    if (failover && adapter.quota && o.accounts) {
+      try {
+        if (quotaExhausted(await adapter.quota(o.accounts.env(adapter))))
+          await switchAccount(adapter, "is out of quota");
+      } catch {
+        // Could not read the quota; just try the run.
+      }
+    }
+
+    let res: Awaited<ReturnType<AgentAdapter["run"]>>;
+    let limited = false;
+    for (;;) {
+      const env = o.accounts?.env(adapter) ?? {};
+      const model = profile.model ?? o.accounts?.model(adapter);
+      let output = "";
+      res = await adapter.run(
+        {
+          prompt: buildWorkerPrompt(task, previousFailure, checkCommand),
+          allowedCommands: checkCommand ? [checkCommand, ...checks] : [],
+          cwd: wt.path,
+          model,
+          permission: profile.permission,
+          env,
+          signal,
+          timeoutMs: o.agentTimeoutMs,
+        },
+        (chunk) => {
+          output += chunk;
+          emit({ type: "agent.output", taskId: task.id, agentId: profile.id, chunk, at: now() });
+        },
+      );
+      limited = res.exitCode !== 0 && isLimitError(output + (res.summary ?? ""));
+      if (signal.aborted || !limited) break;
+      // Out of quota mid-task: switch accounts and run the same attempt again.
+      if (!(await switchAccount(adapter, "hit its usage limit"))) break;
+      revertWorktree(wt.path);
+    }
     if (signal.aborted) return { ok: false, reason: "Cancelled" };
     if (res.inputTokens || res.outputTokens || res.costUsd) {
       emit({
@@ -146,7 +192,13 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
         at: now(),
       });
     }
-    if (res.exitCode !== 0) return { ok: false, reason: `${adapter.displayName} exited with code ${res.exitCode}` };
+    if (res.exitCode !== 0)
+      return {
+        ok: false,
+        reason: limited
+          ? `${adapter.displayName} is out of quota on every available account`
+          : `${adapter.displayName} exited with code ${res.exitCode}`,
+      };
 
     if (profile.permission === "read-only") {
       const changed = changedFiles(wt.path);

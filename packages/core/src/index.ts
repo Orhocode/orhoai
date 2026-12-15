@@ -13,6 +13,7 @@
 export * from "./accounts.js";
 export * from "./event-store.js";
 export * from "./executor.js";
+export * from "./failover.js";
 export * from "./gates.js";
 export * from "./lead.js";
 export * from "./orchestrator.js";

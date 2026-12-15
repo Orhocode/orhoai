@@ -318,3 +318,65 @@ test("revise: user comments send a finished task back to its worker, then re-int
   assert.deepEqual(s.tasks.a.feedback, [{ file: "a.txt", line: 1, text: "Say v2." }]);
   assert.match(s.decisions.at(-1).message, /merged into orhoai\/r1\/_integration/);
 });
+
+test("revise: the user's comments reach the review and the memory prompt; a no-op revision fails", async () => {
+  const { buildReviewPrompt, buildLearnPrompt } = await import("../dist/index.js");
+  const task = { id: "a", title: "A", brief: "Write slugify(text).", scope: [], acceptance: [], dependsOn: [] };
+  const fb = [{ file: "src/slugify.js", line: 1, text: "Add a separator parameter." }];
+  const review = buildReviewPrompt({ ...task, feedback: fb }, "diff", { outOfScope: [], checks: [] });
+  assert.match(
+    review,
+    /The user's review comments[\s\S]*take precedence over the brief[\s\S]*`src\/slugify\.js:1`: Add a separator/,
+  );
+  assert.doesNotMatch(buildReviewPrompt(task, "diff", { outOfScope: [], checks: [] }), /review comments/);
+  const learn = buildLearnPrompt({
+    goal: "g",
+    memory: "",
+    messages: [],
+    tasks: [{ id: "a", title: "A", status: "done", attempts: 1, feedback: fb }],
+    decisions: [],
+  });
+  assert.match(learn, /asked for these changes after reviewing it: Add a separator/);
+  assert.match(learn, /Never record the opposite of a change the user requested/);
+
+  // A worker that ignores the comments: the revision fails instead of passing an empty diff.
+  const repo = tmp("orhoai-noop-");
+  const git = (...a) => execFileSync("git", a, { cwd: repo, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "t");
+  writeFileSync(join(repo, "README.md"), "r\n");
+  git("add", ".");
+  git("commit", "-qm", "init");
+  const store = new FileEventStore(tmp("orhoai-ev-"));
+  const lead = fakeLead([{ reply: "ok", plan: { goal: "g", tasks: [t("a")] } }]);
+  await new PlanningSession({ runId: "r1", store, repo, lead: { adapter: lead.adapter }, workers }).start("Do it");
+  let first = true;
+  const worker = {
+    key: "fake",
+    displayName: "Fake",
+    command: "x",
+    accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
+    detect: async () => ({ installed: true }),
+    authStatus: async () => ({ loggedIn: true }),
+    run: async (req) => {
+      if (first) writeFileSync(join(req.cwd, "a.txt"), "a");
+      first = false;
+      return { exitCode: 0 };
+    },
+  };
+  const orch = new Orchestrator({
+    runId: "r1",
+    store,
+    worktrees: new WorktreeManager(repo, tmp("orhoai-home-")),
+    workers,
+    adapters: [worker],
+    limits: { concurrency: 1 },
+  });
+  orch.approve();
+  await orch.execute();
+  const out = await orch.revise("a", fb);
+  assert.equal(out.status, "failed");
+  const s = projectRun("r1", store.read("r1"));
+  assert.match(s.decisions.at(-1).message, /revision of a did not pass/);
+});

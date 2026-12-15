@@ -335,7 +335,11 @@ function Inspector({
         <DiffReview
           runId={runId}
           task={task}
-          canRevise={!busy && state.phase === "finished" && task.status === "done"}
+          canRevise={
+            !busy &&
+            state.phase === "finished" &&
+            (task.status === "done" || (task.status === "failed" && !!task.feedback?.length))
+          }
         />
       ) : tab === "output" ? (
         <pre

@@ -2,6 +2,81 @@ import type { AgentAdapter } from "./types.js";
 import { capture, cliVersion, collect, lastJson, runCli } from "./cli.js";
 
 /**
+ * Claude Code reports `input_tokens` without the prompt tokens it wrote to or read from
+ * its cache. Count new input (fresh + written to cache); cache reads are cheap re-reads
+ * of the same context and would swamp a token budget.
+ */
+export function claudeUsage(u: unknown): { inputTokens: number; outputTokens: number } {
+  const x = (u ?? {}) as Record<string, number | undefined>;
+  return {
+    inputTokens: (x.input_tokens ?? 0) + (x.cache_creation_input_tokens ?? 0),
+    outputTokens: x.output_tokens ?? 0,
+  };
+}
+
+interface ClaudeBlock {
+  type?: string;
+  text?: string;
+  name?: string;
+  input?: { file_path?: string; command?: string; pattern?: string; description?: string };
+}
+
+/** Turns `claude -p --output-format stream-json --verbose` lines into readable output and usage. */
+export function claudeStreamEvents() {
+  let buffer = "";
+  let summary: string | undefined;
+  const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+  const render = (e: Record<string, unknown>): string => {
+    if (e.type === "assistant") {
+      const blocks = ((e.message as { content?: ClaudeBlock[] })?.content ?? []) as ClaudeBlock[];
+      return blocks
+        .map((b) => {
+          if (b.type === "text" && b.text) {
+            summary = b.text;
+            return b.text + "\n";
+          }
+          if (b.type === "tool_use" && b.name) {
+            const what = b.input?.command ?? b.input?.file_path ?? b.input?.pattern ?? b.input?.description ?? "";
+            return `› ${b.name} ${String(what).split("\n")[0]}`.trimEnd() + "\n";
+          }
+          return "";
+        })
+        .join("");
+    }
+    if (typeof e.total_cost_usd === "number") {
+      // The final result line.
+      usage.costUsd = e.total_cost_usd;
+      Object.assign(usage, claudeUsage(e.usage));
+      if (e.is_error && typeof e.result === "string") return `Error: ${e.result}\n`;
+    }
+    return "";
+  };
+  return {
+    usage,
+    get summary() {
+      return summary;
+    },
+    push(chunk: string): string {
+      buffer += chunk;
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      return lines
+        .map((l) => {
+          const t = l.trim();
+          if (!t) return "";
+          if (!t.startsWith("{")) return l + "\n";
+          try {
+            return render(JSON.parse(t) as Record<string, unknown>);
+          } catch {
+            return l + "\n";
+          }
+        })
+        .join("");
+    },
+  };
+}
+
+/**
  * Permission rules that let Claude Code run the task's check commands in print mode,
  * where nobody can answer a permission prompt. Each command is allowed exactly; for
  * package-manager scripts (`npm test`, `pnpm run lint`) the script is allowed with any
@@ -61,9 +136,10 @@ export const claudeCode: AgentAdapter = {
       return { loggedIn: false, detail: r.out.slice(0, 200) || undefined };
     }
   },
-  run(req, onOutput) {
+  async run(req, onOutput) {
     // Prompt on stdin: npm installs `claude` as a .cmd shim, and cmd.exe rejects line breaks in arguments.
-    const args = ["-p", "--output-format", "text"];
+    // stream-json: live output to render, and cost and tokens in the final result line.
+    const args = ["-p", "--output-format", "stream-json", "--verbose"];
     if (req.model) args.push("--model", req.model);
     if (req.permission === "read-only") args.push("--permission-mode", "plan");
     if (req.permission === "auto") args.push("--permission-mode", "acceptEdits");
@@ -72,7 +148,20 @@ export const claudeCode: AgentAdapter = {
     }
     // Workers don't need the user's MCP connectors; skipping them saves time and noise.
     args.push("--strict-mcp-config");
-    return runCli("claude", args, req.cwd, onOutput, { ...req, input: req.prompt });
+    const events = claudeStreamEvents();
+    const res = await runCli(
+      "claude",
+      args,
+      req.cwd,
+      (chunk) => {
+        const text = events.push(chunk);
+        if (text) onOutput(text);
+      },
+      { ...req, input: req.prompt },
+    );
+    const tail = events.push("\n");
+    if (tail) onOutput(tail);
+    return { ...res, ...events.usage, summary: events.summary };
   },
   async ask(req) {
     // Plan mode = read-only. --strict-mcp-config skips the user's MCP servers: the lead
@@ -93,11 +182,11 @@ export const claudeCode: AgentAdapter = {
     if (out.is_error || out.structured_output === undefined) {
       throw new Error(`Claude Code returned no structured answer: ${String(out.result ?? r.stderr).slice(0, 300)}`);
     }
-    const usage = (out.usage ?? {}) as { input_tokens?: number; output_tokens?: number };
+    const u = claudeUsage(out.usage);
     return {
       data: out.structured_output as never,
-      inputTokens: usage.input_tokens,
-      outputTokens: usage.output_tokens,
+      inputTokens: u.inputTokens,
+      outputTokens: u.outputTokens,
       costUsd: typeof out.total_cost_usd === "number" ? out.total_cost_usd : undefined,
     };
   },

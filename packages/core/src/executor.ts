@@ -12,6 +12,7 @@ import {
   reviewSchema,
   type Reviewer,
   type ReviewVerdict,
+  formatFeedback,
 } from "./review.js";
 import type { ExecuteTask } from "./scheduler.js";
 import { memorySection } from "./memory.js";
@@ -95,11 +96,8 @@ export function buildWorkerPrompt(
     );
   }
   if (task.feedback?.length) {
-    const lines = task.feedback.map(
-      (c) => `- ${c.file ? `\`${c.file}${c.line ? `:${c.line}` : ""}\`: ` : ""}${c.text}`,
-    );
     parts.push(
-      `## The user reviewed your change\nYour previous work on this task is already in this worktree. Change it to address these review comments:\n${lines.join("\n")}`,
+      `## The user reviewed your change\nYour previous work on this task is already in this worktree. Change it to address these review comments from the user. They take precedence over the brief above, also where they go beyond it:\n${formatFeedback(task.feedback)}`,
     );
   }
   if (previousFailure) parts.push(`## Your previous attempt failed\nFix this:\n\n${previousFailure}`);
@@ -226,6 +224,10 @@ export function createTaskExecutor(o: ExecutorOptions): ExecuteTask {
       }
       return { ok: true };
     }
+
+    // A revision must change something: an untouched worktree means the comments were not addressed.
+    if (task.feedback?.length && !changedFiles(wt.path).length)
+      return { ok: false, reason: "No changes were made for the user's review comments. Carry them out." };
 
     const gates = checks;
     if (gates.length) {

@@ -57,6 +57,9 @@ export function buildReviewPrompt(
   const parts = [
     `You are the lead agent of OrhoAI, reviewing a worker's change before it is accepted. You may read the repository in the current directory (the task's worktree, read-only).`,
     `## Task: ${task.title}\n\n${task.brief}`,
+    task.feedback?.length
+      ? `## The user's review comments\nThe user reviewed the earlier version of this task and asked for these changes. They come from the user and take precedence over the brief: approve a change that carries them out, even where it goes beyond the brief, and request changes if it ignores them.\n${formatFeedback(task.feedback)}`
+      : "",
     task.scope.length ? `## Scope\n${task.scope.map((s) => `- ${s}`).join("\n")}` : "",
     extra.checks.length ? `## Checks (already passed)\n${extra.checks.map((c) => `- \`${c}\``).join("\n")}` : "",
     extra.outOfScope.length
@@ -84,4 +87,9 @@ export interface Reviewer {
   /** When set, the lead uses the agent's active account and switches accounts on usage limits. */
   accounts?: AccountStore;
   timeoutMs?: number;
+}
+
+/** Review comments as Markdown bullets: "- `file:line`: text". */
+export function formatFeedback(comments: { file?: string; line?: number; text: string }[]): string {
+  return comments.map((c) => `- ${c.file ? `\`${c.file}${c.line ? `:${c.line}` : ""}\`: ` : ""}${c.text}`).join("\n");
 }

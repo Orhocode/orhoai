@@ -118,7 +118,14 @@ export function buildLearnPrompt(input: {
   goal: string;
   memory: string;
   messages: { role: string; text: string }[];
-  tasks: { id: string; title: string; status: string; attempts: number; assignee?: string }[];
+  tasks: {
+    id: string;
+    title: string;
+    status: string;
+    attempts: number;
+    assignee?: string;
+    feedback?: { file?: string; line?: number; text: string }[];
+  }[];
   decisions: string[];
 }): string {
   return [
@@ -128,12 +135,21 @@ export function buildLearnPrompt(input: {
       .map((m) => `**${m.role}:** ${m.text}`)
       .join("\n\n")
       .slice(-6000)}`,
-    `## Tasks\n${input.tasks.map((t) => `- ${t.id} (${t.assignee ?? "?"}): ${t.status}, ${t.attempts} attempt(s): ${t.title}`).join("\n")}`,
+    `## Tasks\n${input.tasks
+      .map(
+        (t) =>
+          `- ${t.id} (${t.assignee ?? "?"}): ${t.status}, ${t.attempts} attempt(s): ${t.title}` +
+          (t.feedback?.length
+            ? `\n  The user asked for these changes after reviewing it: ${t.feedback.map((c) => c.text).join(" / ")}`
+            : ""),
+      )
+      .join("\n")}`,
     `## What happened\n${input.decisions.join("\n").slice(-8000)}`,
     `## Already remembered\n${input.memory.trim() || "(nothing yet)"}`,
     `## Rules
 - Return at most 5 short, durable facts about THIS PROJECT that would help plan or do future work: real build/test commands, layout and conventions, the user's stated preferences, traps that caused failures here and how they were fixed.
 - Not about this run's specific goal, not generic coding advice, not anything already remembered. If nothing qualifies, return an empty list.
+- What the user asked for is their preference. Never record the opposite of a change the user requested, even if a reviewer or worker pushed back on it.
 - One sentence each, in the language the user wrote in.`,
   ].join("\n\n");
 }

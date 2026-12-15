@@ -24,3 +24,31 @@ test("OpenCode is a built-in adapter", () => {
   const a = builtinAdapters.find((x) => x.key === "opencode");
   assert.equal(a.accounts.mode, "single");
 });
+
+test("claudeStreamEvents renders tool calls and text and reads cost and tokens from the result line", async () => {
+  const { claudeStreamEvents, claudeUsage } = await import("@orhoai/adapters");
+  const ev = claudeStreamEvents();
+  const lines = [
+    { type: "system", subtype: "init" },
+    { type: "assistant", message: { content: [{ type: "thinking", thinking: "" }] } },
+    { type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: "a.txt" } }] } },
+    { type: "rate_limit_event", rate_limit_info: {} },
+    { type: "assistant", message: { content: [{ type: "text", text: "Done." }] } },
+    {
+      type: "result",
+      total_cost_usd: 0.02,
+      usage: {
+        input_tokens: 17,
+        cache_creation_input_tokens: 8000,
+        cache_read_input_tokens: 50000,
+        output_tokens: 300,
+      },
+    },
+  ].map((e) => JSON.stringify(e) + "\n");
+  const all = lines.join("");
+  const out = ev.push(all.slice(0, 50)) + ev.push(all.slice(50)) + ev.push("\n");
+  assert.equal(out, "› Write a.txt\nDone.\n");
+  assert.deepEqual(ev.usage, { inputTokens: 8017, outputTokens: 300, costUsd: 0.02 });
+  assert.equal(ev.summary, "Done.");
+  assert.deepEqual(claudeUsage(undefined), { inputTokens: 0, outputTokens: 0 });
+});

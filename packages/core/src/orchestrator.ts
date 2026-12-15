@@ -166,7 +166,7 @@ export class Orchestrator {
     const task = s.tasks[taskId];
     if (!task) throw new Error(`No task ${taskId} in this run.`);
     if (s.phase !== "finished") throw new Error("Wait until the run has finished before reviewing a task.");
-    if (task.status !== "done") throw new Error(`Task ${taskId} did not finish, so there is nothing to revise.`);
+    if (!isRevisable(task)) throw new Error(`Task ${taskId} did not finish, so there is nothing to revise.`);
     const clean = comments.map((c) => ({ ...c, text: c.text.trim() })).filter((c) => c.text);
     if (!clean.length) throw new Error("Write at least one comment.");
     const base = s.base ?? this.guessBase(Object.values(s.tasks));
@@ -366,4 +366,9 @@ function topoOrder(tasks: Task[]): Task[] {
   };
   tasks.forEach(visit);
   return out;
+}
+
+/** A finished task, or one whose last revision failed (its earlier version is still on its branch). */
+export function isRevisable(task: Pick<Task, "status" | "feedback">): boolean {
+  return task.status === "done" || (task.status === "failed" && !!task.feedback?.length);
 }

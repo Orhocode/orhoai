@@ -7,7 +7,7 @@ import type { AgentProfile, ReviewComment } from "@orhoai/shared";
 import { AccountStore } from "./accounts.js";
 import { FileEventStore, type StoredEvent } from "./event-store.js";
 import { PlanningSession } from "./lead.js";
-import { Orchestrator } from "./orchestrator.js";
+import { Orchestrator, isRevisable } from "./orchestrator.js";
 import { projectRun } from "./projection.js";
 import { DEFAULT_TEAM, normalizeTeam, readProjectConfig, type TeamConfig } from "./team.js";
 import { budgetUsed, runSpend } from "./budget.js";
@@ -328,7 +328,8 @@ export class RunManager {
     if (this.busy.has(runId)) throw new Error("This run is still working.");
     const s = projectRun(runId, this.store.read(runId));
     if (s.phase !== "finished") throw new Error("Wait until the run has finished before reviewing a task.");
-    if (s.tasks[taskId]?.status !== "done") throw new Error(`Task ${taskId} did not finish.`);
+    const task = s.tasks[taskId];
+    if (!task || !isRevisable(task)) throw new Error(`Task ${taskId} did not finish.`);
     if (!comments.some((c) => c.text?.trim())) throw new Error("Write at least one comment.");
     const orch = this.orchestrator(runId);
     this.orchestrators.set(runId, orch);

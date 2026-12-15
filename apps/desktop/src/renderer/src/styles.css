@@ -1284,3 +1284,127 @@ h1 {
 .spark-bar:hover {
   opacity: 1;
 }
+
+/* Diff review */
+.diff-review {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+.pad {
+  padding: 12px;
+}
+.diff-sent {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diff-file {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.diff-path {
+  padding: 7px 10px;
+  font:
+    600 12px ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+}
+.diff-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font:
+    12px/1.5 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+}
+.diff-table td {
+  padding: 0 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  vertical-align: top;
+}
+.diff-table .ln-col {
+  width: 42px;
+}
+.diff-table .ln {
+  text-align: right;
+  color: var(--muted);
+  opacity: 0.7;
+  user-select: none;
+}
+.dl.dl-add {
+  background: rgba(52, 211, 153, 0.1);
+}
+.dl.dl-add .code {
+  color: #a7f3d0;
+}
+.dl.dl-del {
+  background: rgba(248, 113, 113, 0.1);
+}
+.dl.dl-del .code {
+  color: #fecaca;
+}
+.dl.dl-hunk {
+  background: rgba(106, 168, 255, 0.08);
+  color: var(--info);
+}
+.dl.commentable {
+  cursor: pointer;
+}
+.dl.commentable:hover {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.dl-comment td {
+  padding: 8px;
+  background: var(--panel-2);
+}
+.dl-comment-box {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.diff-review textarea {
+  flex: 1;
+  width: 100%;
+  resize: vertical;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+}
+.diff-review textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.diff-send {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  background: var(--panel);
+}
+
+/* The diff needs room: widen the inspector while the Changes tab is open. */
+.run-body:has(.inspector.wide) {
+  grid-template-columns: minmax(240px, 20%) minmax(260px, 1fr) minmax(560px, 50%);
+}

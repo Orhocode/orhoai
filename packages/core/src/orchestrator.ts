@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import type { AgentAdapter } from "@orhoai/adapters";
-import type { AgentProfile, RunId, Task } from "@orhoai/shared";
+import type { AgentProfile, ReviewComment, RunId, Task } from "@orhoai/shared";
 import type { AccountStore } from "./accounts.js";
 import type { EventStore } from "./event-store.js";
 import { createTaskExecutor } from "./executor.js";
@@ -75,23 +75,12 @@ export class Orchestrator {
       status: t.status === "draft" ? "queued" : t.status,
     })) as Task[];
     const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: this.o.worktrees.repo, encoding: "utf8" }).trim();
+    this.o.store.append(this.o.runId, { type: "run.started", runId: this.o.runId, base, at: this.now() });
     this.decide(
       `Starting ${tasks.length} task(s) from ${base.slice(0, 8)} with up to ${this.o.limits.concurrency} in parallel.`,
     );
 
-    const inner = createTaskExecutor({
-      runId: this.o.runId,
-      store: this.o.store,
-      worktrees: this.o.worktrees,
-      agents: this.o.workers,
-      adapters: this.o.adapters,
-      accounts: this.o.accounts,
-      review: this.o.review,
-      defaultGates: this.o.defaultGates,
-      agentTimeoutMs: this.o.agentTimeoutMs,
-      gateTimeoutMs: this.o.gateTimeoutMs,
-      now: this.o.now,
-    });
+    const inner = this.executor();
     this.scheduler = new Scheduler({
       runId: this.o.runId,
       store: this.o.store,
@@ -112,6 +101,74 @@ export class Orchestrator {
       return result;
     }
     return { ...result, ...(await this.integrate(result.tasks, base)) };
+  }
+
+  /**
+   * The user reviewed a finished task and left comments. Its worker runs again on the
+   * task's own branch (on top of its earlier work) with the comments, through the same
+   * checks and lead review, and then every task is merged into a fresh integration branch.
+   */
+  async revise(taskId: string, comments: ReviewComment[]): Promise<RunOutcome> {
+    const s = projectRun(this.o.runId, this.o.store.read(this.o.runId));
+    const task = s.tasks[taskId];
+    if (!task) throw new Error(`No task ${taskId} in this run.`);
+    if (s.phase !== "finished") throw new Error("Wait until the run has finished before reviewing a task.");
+    if (task.status !== "done") throw new Error(`Task ${taskId} did not finish, so there is nothing to revise.`);
+    const clean = comments.map((c) => ({ ...c, text: c.text.trim() })).filter((c) => c.text);
+    if (!clean.length) throw new Error("Write at least one comment.");
+    const base = s.base ?? this.guessBase(Object.values(s.tasks));
+    this.o.store.append(this.o.runId, {
+      type: "task.feedback",
+      runId: this.o.runId,
+      taskId,
+      comments: clean,
+      at: this.now(),
+    });
+    this.decide(`You asked for changes to ${taskId} (${clean.length} comment(s)). Sending it back to its worker.`);
+
+    const revised = projectRun(this.o.runId, this.o.store.read(this.o.runId)).tasks[taskId]!;
+    this.scheduler = new Scheduler({
+      runId: this.o.runId,
+      store: this.o.store,
+      tasks: [{ ...revised, status: "queued", attempts: 0, dependsOn: [] }],
+      limits: this.o.limits,
+      now: this.o.now,
+      execute: this.executor(),
+    });
+    const result = await this.scheduler.run();
+    if (result.status !== "done") {
+      this.decide(`The revision of ${taskId} did not pass. The earlier version stays on its branch.`);
+      return result;
+    }
+    const all = Object.values(projectRun(this.o.runId, this.o.store.read(this.o.runId)).tasks);
+    // Rebuild the integration branch from scratch so it holds the revised task.
+    this.o.worktrees.remove(this.o.runId, INTEGRATION, { deleteBranch: true });
+    return { ...result, tasks: all, ...(await this.integrate(all, base)) };
+  }
+
+  /** For runs logged before `run.started` existed: the commit all task branches grew from. */
+  private guessBase(tasks: Task[]): string {
+    const branches = tasks.map((t) => WorktreeManager.branchName(this.o.runId, t.id));
+    return execFileSync("git", ["merge-base", "--octopus", ...branches], {
+      cwd: this.o.worktrees.repo,
+      encoding: "utf8",
+    }).trim();
+  }
+
+  private executor() {
+    return createTaskExecutor({
+      runId: this.o.runId,
+      store: this.o.store,
+      worktrees: this.o.worktrees,
+      agents: this.o.workers,
+      adapters: this.o.adapters,
+      accounts: this.o.accounts,
+      review: this.o.review,
+      defaultGates: this.o.defaultGates,
+      agentTimeoutMs: this.o.agentTimeoutMs,
+      gateTimeoutMs: this.o.gateTimeoutMs,
+      now: this.o.now,
+    });
   }
 
   cancel(): void {

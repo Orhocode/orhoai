@@ -262,3 +262,59 @@ test("integration gate catches checks that only passed vacuously on their own br
   assert.match(s.output._integration, /exit 1/);
   assert.doesNotMatch(s.decisions.at(-1).message, /all checks pass/);
 });
+
+test("revise: user comments send a finished task back to its worker, then re-integrate", async () => {
+  const repo = tmp("orhoai-rev-");
+  const git = (...a) => execFileSync("git", a, { cwd: repo, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "t");
+  writeFileSync(join(repo, "README.md"), "r\n");
+  git("add", ".");
+  git("commit", "-qm", "init");
+
+  const store = new FileEventStore(tmp("orhoai-ev-"));
+  const lead = fakeLead([{ reply: "ok", plan: { goal: "g", tasks: [t("a"), t("b")] } }]);
+  await new PlanningSession({ runId: "r1", store, repo, lead: { adapter: lead.adapter }, workers }).start("Do it");
+
+  const prompts = [];
+  const worker = {
+    key: "fake",
+    displayName: "Fake",
+    command: "x",
+    accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
+    detect: async () => ({ installed: true }),
+    authStatus: async () => ({ loggedIn: true }),
+    run: async (req) => {
+      prompts.push(req.prompt);
+      const id = req.prompt.match(/## Task: (\w+)/)[1];
+      const revised = /The user reviewed your change/.test(req.prompt);
+      writeFileSync(join(req.cwd, `${id}.txt`), revised ? `${id} v2` : id);
+      return { exitCode: 0 };
+    },
+  };
+  const orch = new Orchestrator({
+    runId: "r1",
+    store,
+    worktrees: new WorktreeManager(repo, tmp("orhoai-home-")),
+    workers,
+    adapters: [worker],
+    limits: { concurrency: 2 },
+  });
+  orch.approve();
+  await orch.execute();
+  await assert.rejects(orch.revise("a", [{ text: "  " }]), /at least one comment/);
+  await assert.rejects(orch.revise("zzz", [{ text: "x" }]), /No task/);
+
+  const out = await orch.revise("a", [{ file: "a.txt", line: 1, text: "Say v2." }]);
+  assert.equal(out.status, "done");
+  assert.match(prompts.at(-1), /The user reviewed your change[\s\S]*`a\.txt:1`: Say v2\./);
+  assert.equal(prompts.length, 3, "only task a ran again");
+  assert.equal(git("show", "orhoai/r1/a:a.txt"), "a v2");
+  assert.equal(git("show", "orhoai/r1/_integration:a.txt"), "a v2");
+  assert.equal(git("show", "orhoai/r1/_integration:b.txt"), "b");
+  const s = projectRun("r1", store.read("r1"));
+  assert.equal(s.phase, "finished");
+  assert.deepEqual(s.tasks.a.feedback, [{ file: "a.txt", line: 1, text: "Say v2." }]);
+  assert.match(s.decisions.at(-1).message, /merged into orhoai\/r1\/_integration/);
+});

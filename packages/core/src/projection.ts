@@ -31,6 +31,8 @@ export interface RunState {
   messages: { role: "user" | "lead"; text: string; at: string }[];
   approvals: PendingApproval[];
   usage: Record<AgentId, AgentUsage>;
+  /** Commit the run started from. */
+  base?: string;
   totalCostUsd: number;
   lastSeq: number;
 }
@@ -70,13 +72,21 @@ export function applyEvent(s: RunState, { seq, event: e }: StoredEvent): RunStat
       if (s.plan) s.plan.approvedAt = e.at;
       for (const t of Object.values(s.tasks)) if (t.status === "draft") t.status = "queued";
       break;
+    case "run.started":
+      s.base = e.base;
+      break;
+    case "task.feedback": {
+      const t = s.tasks[e.taskId];
+      if (t) t.feedback = e.comments;
+      break;
+    }
     case "task.status": {
       const t = s.tasks[e.taskId];
       if (t) {
         if (e.status === "running" && t.status !== "running") t.attempts += 1;
         t.status = e.status;
       }
-      if (s.phase === "approved" && e.status === "running") s.phase = "running";
+      if ((s.phase === "approved" || s.phase === "finished") && e.status === "running") s.phase = "running";
       const all = Object.values(s.tasks);
       if (all.length && all.every((x) => FINAL.includes(x.status))) s.phase = "finished";
       break;

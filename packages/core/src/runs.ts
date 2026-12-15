@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter, type QuotaReport } from "@orhoai/adapters";
-import type { AgentProfile } from "@orhoai/shared";
+import type { AgentProfile, ReviewComment } from "@orhoai/shared";
 import { AccountStore } from "./accounts.js";
 import { FileEventStore, type StoredEvent } from "./event-store.js";
 import { PlanningSession } from "./lead.js";
@@ -301,8 +301,64 @@ export class RunManager {
 
   /** Approve the plan and run it in the background; progress arrives as events. */
   approve(runId: string): void {
+    const orch = this.orchestrator(runId);
+    orch.approve();
+    this.orchestrators.set(runId, orch);
+    void this.withBusy(runId, async () => {
+      try {
+        await orch.execute();
+      } finally {
+        this.orchestrators.delete(runId);
+      }
+    });
+  }
+
+  /**
+   * Send a finished task back to its worker with the user's review comments.
+   * Runs in the background; the integration branch is rebuilt afterwards.
+   */
+  revise(runId: string, taskId: string, comments: ReviewComment[]): void {
+    if (this.busy.has(runId)) throw new Error("This run is still working.");
+    const s = projectRun(runId, this.store.read(runId));
+    if (s.phase !== "finished") throw new Error("Wait until the run has finished before reviewing a task.");
+    if (s.tasks[taskId]?.status !== "done") throw new Error(`Task ${taskId} did not finish.`);
+    if (!comments.some((c) => c.text?.trim())) throw new Error("Write at least one comment.");
+    const orch = this.orchestrator(runId);
+    this.orchestrators.set(runId, orch);
+    void this.withBusy(runId, async () => {
+      try {
+        await orch.revise(taskId, comments);
+      } finally {
+        this.orchestrators.delete(runId);
+      }
+    });
+  }
+
+  /**
+   * A task's committed changes as a unified diff: against the branch it was built on
+   * (its first dependency, or the run's starting commit). `_integration` = the whole run.
+   */
+  diff(runId: string, taskId: string): string {
+    if (!/^[\w-]+$/.test(taskId)) throw new Error("Invalid task id.");
     const cfg = this.config(runId);
-    const orch = new Orchestrator({
+    const s = projectRun(runId, this.store.read(runId));
+    const dep = s.tasks[taskId]?.dependsOn[0];
+    const from = dep ? WorktreeManager.branchName(runId, dep) : (s.base ?? "HEAD");
+    try {
+      return execFileSync("git", ["diff", `${from}...${WorktreeManager.branchName(runId, taskId)}`], {
+        cwd: cfg.repo,
+        encoding: "utf8",
+        maxBuffer: 50 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  private orchestrator(runId: string) {
+    const cfg = this.config(runId);
+    return new Orchestrator({
       runId,
       store: this.store,
       worktrees: new WorktreeManager(cfg.repo, this.home),
@@ -313,15 +369,6 @@ export class RunManager {
       defaultGates: cfg.gates,
       agentTimeoutMs: 20 * 60_000,
       review: cfg.review ? this.lead(cfg) : undefined,
-    });
-    orch.approve();
-    this.orchestrators.set(runId, orch);
-    void this.withBusy(runId, async () => {
-      try {
-        await orch.execute();
-      } finally {
-        this.orchestrators.delete(runId);
-      }
     });
   }
 

@@ -84,6 +84,14 @@ export function buildWorkerPrompt(task: Task, previousFailure?: string, checkCom
       `## Acceptance\nThese commands must pass afterwards:\n${task.acceptance.map((c) => `- \`${c}\``).join("\n")}\n\n${run}`,
     );
   }
+  if (task.feedback?.length) {
+    const lines = task.feedback.map(
+      (c) => `- ${c.file ? `\`${c.file}${c.line ? `:${c.line}` : ""}\`: ` : ""}${c.text}`,
+    );
+    parts.push(
+      `## The user reviewed your change\nYour previous work on this task is already in this worktree. Change it to address these review comments:\n${lines.join("\n")}`,
+    );
+  }
   if (previousFailure) parts.push(`## Your previous attempt failed\nFix this:\n\n${previousFailure}`);
   parts.push(`Do not commit; OrhoAI commits your changes after the checks pass. Do not push.`);
   return parts.join("\n\n");

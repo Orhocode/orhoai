@@ -1,5 +1,6 @@
 /** The typed bridge between the Electron main process and the UI. */
 import type { StoredEvent } from "@orhoai/core/projection";
+import type { ReviewComment } from "@orhoai/shared";
 
 export type { StoredEvent };
 
@@ -62,6 +63,10 @@ export interface OrhoApi {
   createRun(input: NewRunInput): Promise<string>;
   sendMessage(runId: string, text: string): Promise<void>;
   approveRun(runId: string): Promise<void>;
+  /** A task's committed changes as a unified diff ("" if none). */
+  taskDiff(runId: string, taskId: string): Promise<string>;
+  /** Send a finished task back to its worker with review comments. */
+  reviseTask(runId: string, taskId: string, comments: ReviewComment[]): Promise<{ error?: string }>;
   cancelRun(runId: string): Promise<void>;
   pickRepo(): Promise<{ path?: string; error?: string }>;
   openPath(path: string): Promise<void>;

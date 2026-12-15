@@ -54,6 +54,15 @@ export interface Task {
   maxAttempts: number;
   worktreePath?: string;
   branch?: string;
+  /** The user's latest review comments; the worker addresses them on its next run. */
+  feedback?: ReviewComment[];
+}
+
+/** A comment the user leaves on a task's diff. `line` is in the new version of `file`. */
+export interface ReviewComment {
+  file?: string;
+  line?: number;
+  text: string;
 }
 
 /** A plan the lead agent drafts with the user. Nothing executes until approved. */
@@ -69,6 +78,10 @@ export type OrhoEvent =
   | { type: "run.created"; runId: RunId; goal: string; at: string }
   | { type: "plan.proposed"; runId: RunId; plan: Plan; at: string }
   | { type: "plan.approved"; runId: RunId; at: string }
+  /** Work started from this commit of the user's repository. */
+  | { type: "run.started"; runId: RunId; base: string; at: string }
+  /** The user reviewed a finished task and asked for changes. */
+  | { type: "task.feedback"; runId: RunId; taskId: TaskId; comments: ReviewComment[]; at: string }
   | { type: "task.status"; taskId: TaskId; status: TaskStatus; reason?: string; at: string }
   | { type: "agent.output"; taskId: TaskId; agentId: AgentId; chunk: string; at: string }
   | { type: "agent.usage"; agentId: AgentId; inputTokens: number; outputTokens: number; costUsd?: number; at: string }

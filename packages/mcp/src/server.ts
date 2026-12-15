@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { RunManager, projectRun, type RunState } from "@orhoai/core";
 import { z } from "zod";
@@ -172,26 +171,44 @@ export function createServer(runs: RunManager): McpServer {
     "get_diff",
     {
       description:
-        "The committed changes of a task's branch (or of the whole run with taskId \"_integration\") against the repository's current HEAD.",
+        'The committed changes of a task\'s branch against the branch it was built on (or of the whole run with taskId "_integration").',
       inputSchema: { runId: z.string(), taskId: z.string() },
     },
     async ({ runId, taskId }) => {
       const err = missing(runId);
       if (err) return err;
       if (!/^[\w-]+$/.test(taskId)) return fail("Invalid task id.");
-      const repo = runs.config(runId).repo;
+      const diff = runs.diff(runId, taskId);
+      if (!diff) return text("(no committed changes yet)");
+      return text(diff.length > 60_000 ? `${diff.slice(0, 60_000)}\n[diff truncated]` : diff);
+    },
+  );
+
+  server.registerTool(
+    "revise_task",
+    {
+      description:
+        "After a run has finished: send one task back to its worker with review comments (optionally tied to a file and line of its diff). The worker changes its earlier work, the checks and lead review run again, and the integration branch is rebuilt. Returns right away unless wait=true.",
+      inputSchema: {
+        runId: z.string(),
+        taskId: z.string(),
+        comments: z
+          .array(z.object({ file: z.string().optional(), line: z.number().int().optional(), text: z.string() }))
+          .min(1),
+        wait: z.boolean().optional(),
+      },
+    },
+    async ({ runId, taskId, comments, wait }) => {
+      const err = missing(runId);
+      if (err) return err;
       try {
-        const diff = execFileSync("git", ["diff", `HEAD...orhoai/${runId}/${taskId}`], {
-          cwd: repo,
-          encoding: "utf8",
-          maxBuffer: 20 * 1024 * 1024,
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        if (!diff) return text("(no committed changes yet)");
-        return text(diff.length > 60_000 ? `${diff.slice(0, 60_000)}\n[diff truncated]` : diff);
-      } catch {
-        return fail(`No branch orhoai/${runId}/${taskId} yet.`);
+        runs.revise(runId, taskId, comments);
+      } catch (e) {
+        return fail((e as Error).message);
       }
+      if (!wait) return text(`Sent ${taskId} back to its worker. Follow progress with get_run("${runId}").`);
+      await settle(runId);
+      return text(describeRun(runId, state(runId), { repo: runs.config(runId).repo, busy: false }));
     },
   );
 

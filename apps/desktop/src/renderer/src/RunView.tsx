@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Task } from "@orhoai/shared";
 import type { RunState } from "@orhoai/core/projection";
 import { IconBranch, IconCheck, IconCopy, IconFolder, IconSend, IconStop } from "./icons";
+import { DiffReview } from "./DiffReview";
 import { Markdown } from "./Markdown";
 import { agentColor, money } from "./format";
 import { useI18n } from "./i18n";
@@ -125,7 +126,7 @@ export function RunView({ runId }: { runId: string }) {
           )}
         </section>
         {state.phase !== "planning" && current && (
-          <Inspector task={current} state={state} color={colorOf[current.assignee ?? ""]} />
+          <Inspector runId={runId} task={current} state={state} busy={busy} color={colorOf[current.assignee ?? ""]} />
         )}
       </div>
     </div>
@@ -281,9 +282,21 @@ function Board({
   );
 }
 
-function Inspector({ task, state, color }: { task: Task; state: RunState; color?: string }) {
+function Inspector({
+  runId,
+  task,
+  state,
+  busy,
+  color,
+}: {
+  runId: string;
+  task: Task;
+  state: RunState;
+  busy: boolean;
+  color?: string;
+}) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<"output" | "brief">("output");
+  const [tab, setTab] = useState<"output" | "brief" | "changes">("output");
   const out = state.output[task.id] ?? "";
   const box = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
@@ -291,7 +304,7 @@ function Inspector({ task, state, color }: { task: Task; state: RunState; color?
     if (box.current && stick.current) box.current.scrollTop = box.current.scrollHeight;
   }, [out, task.id]);
   return (
-    <aside className="inspector">
+    <aside className={`inspector ${tab === "changes" ? "wide" : ""}`}>
       <div className="insp-head">
         <span className="swatch" style={{ background: color }} />
         <div className="insp-title">
@@ -309,8 +322,17 @@ function Inspector({ task, state, color }: { task: Task; state: RunState; color?
         <button className={tab === "brief" ? "on" : ""} onClick={() => setTab("brief")}>
           {t("insp.brief")}
         </button>
+        <button className={tab === "changes" ? "on" : ""} onClick={() => setTab("changes")}>
+          {t("insp.changes")}
+        </button>
       </div>
-      {tab === "output" ? (
+      {tab === "changes" ? (
+        <DiffReview
+          runId={runId}
+          task={task}
+          canRevise={!busy && state.phase === "finished" && task.status === "done"}
+        />
+      ) : tab === "output" ? (
         <pre
           ref={box}
           className="term"

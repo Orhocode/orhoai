@@ -19,9 +19,10 @@
 
 ## Phase 2 — Quality & control
 
-- [ ] Diff review with inline comments back to agents
+- [x] Diff review with inline comments back to agents
 - [ ] Lead review and reassign on failure
-- [ ] Budgets, cost/token tracking, quota detection and account switching
+- [x] Usage & limits screen, quota detection and automatic account switching (workers and lead)
+- [ ] Budgets (spending caps per run / agent)
 - [ ] Approval queue for risky actions
 - [ ] Project memory (`.orhoai/memory`)
 - [ ] Kanban board view
@@ -29,7 +30,8 @@
 
 ## Phase 3 — Ecosystem
 
-- [ ] More adapters: Aider, OpenCode, Ollama, Cursor CLI, Kimi, Qwen Code, …
+- [x] OpenCode adapter (free models, any provider, Ollama)
+- [ ] More adapters: Aider, Ollama (direct), Cursor CLI, Kimi, Qwen Code, …
 - [ ] Plugin system (adapters, panels, themes)
 - [ ] Embedded browser pane
 - [ ] Scheduled runs and webhook triggers (GitHub, Slack)

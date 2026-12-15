@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron"
 import { join } from "node:path";
 import { builtinAdapters, type AgentAdapter } from "@orhoai/adapters";
 import { DEFAULT_ACCOUNT, RunManager, writeProjectConfig, type TeamConfig } from "@orhoai/core";
+import type { ReviewComment } from "@orhoai/shared";
 import type { AccountView, AgentView } from "../preload/api";
 import { captureDocs } from "./capture";
 import { openTerminal } from "./terminal";
@@ -159,6 +160,15 @@ ipcMain.handle("team:saveProject", async (_e, repo: string, input: Partial<TeamC
 });
 ipcMain.handle("runs:send", (_e, runId: string, text: string) => runs.send(runId, text));
 ipcMain.handle("runs:approve", (_e, runId: string) => runs.approve(runId));
+ipcMain.handle("runs:diff", (_e, runId: string, taskId: string) => runs.diff(runId, taskId));
+ipcMain.handle("runs:revise", (_e, runId: string, taskId: string, comments: ReviewComment[]) => {
+  try {
+    runs.revise(runId, taskId, comments);
+    return {};
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+});
 ipcMain.handle("runs:cancel", (_e, runId: string) => runs.cancel(runId));
 ipcMain.handle("repo:pick", async () => {
   const r = await dialog.showOpenDialog(win!, { title: "Choose a git repository", properties: ["openDirectory"] });

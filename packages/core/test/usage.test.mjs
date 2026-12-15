@@ -63,3 +63,53 @@ test("parseCodexRateLimits reads primary and secondary windows", () => {
   assert.equal(windowLabel(10080), "Weekly");
   assert.equal(parseCodexRateLimits({ primary: null }), undefined);
 });
+
+test("parseClaudeRateLimit reads Claude Code's rate_limit_event", async () => {
+  const { parseClaudeRateLimit, claudeWindowLabel, claudeStreamEvents } = await import("@orhoai/adapters");
+  const info = {
+    status: "allowed",
+    resetsAt: 1797336000,
+    rateLimitType: "five_hour",
+    unifiedWindows: {
+      five_hour: { utilization: 0.41, resetsAt: 1797336000 },
+      seven_day: { utilization: 0.655, resetsAt: 1797397200 },
+    },
+  };
+  const r = parseClaudeRateLimit(info, "2026-12-15T10:00:00Z");
+  assert.deepEqual(
+    r.windows.map((w) => [w.label, w.usedPercent]),
+    [
+      ["5 hours", 41],
+      ["Weekly", 65.5],
+    ],
+  );
+  assert.ok(r.windows[0].resetsAt.startsWith("2026-12-"));
+  assert.equal(r.observedAt, "2026-12-15T10:00:00Z");
+  assert.equal(parseClaudeRateLimit({ rateLimitType: "seven_day", status: "rejected" }).windows[0].usedPercent, 100);
+  assert.equal(parseClaudeRateLimit({}), undefined);
+  assert.equal(claudeWindowLabel("seven_day_opus"), "Weekly · opus");
+
+  const ev = claudeStreamEvents();
+  ev.push(JSON.stringify({ type: "rate_limit_event", rate_limit_info: info }) + "\n");
+  assert.equal(ev.quota.windows[1].label, "Weekly");
+});
+
+test("Claude quota is stored per config dir under the OrhoAI home", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "orhoai-q-"));
+  const prev = process.env.ORHOAI_HOME;
+  process.env.ORHOAI_HOME = home;
+  try {
+    const { saveClaudeQuota, readClaudeQuota, claudeQuotaFile } = await import("@orhoai/adapters");
+    assert.ok(claudeQuotaFile("C:/a").startsWith(home));
+    assert.notEqual(claudeQuotaFile("C:/a"), claudeQuotaFile("C:/b"));
+    saveClaudeQuota("C:/a", { windows: [{ label: "5 hours", usedPercent: 12 }] });
+    assert.equal(readClaudeQuota("C:/a").windows[0].usedPercent, 12);
+    assert.equal(readClaudeQuota("C:/b"), undefined);
+  } finally {
+    if (prev === undefined) delete process.env.ORHOAI_HOME;
+    else process.env.ORHOAI_HOME = prev;
+  }
+});

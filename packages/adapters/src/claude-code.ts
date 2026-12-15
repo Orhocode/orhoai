@@ -1,5 +1,7 @@
 import type { AgentAdapter } from "./types.js";
 import { capture, cliVersion, collect, lastJson, runCli } from "./cli.js";
+import { parseClaudeRateLimit, readClaudeQuota, saveClaudeQuota } from "./quota.js";
+import type { QuotaReport } from "./types.js";
 
 /**
  * Claude Code reports `input_tokens` without the prompt tokens it wrote to or read from
@@ -25,8 +27,13 @@ interface ClaudeBlock {
 export function claudeStreamEvents() {
   let buffer = "";
   let summary: string | undefined;
+  let quota: QuotaReport | undefined;
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
   const render = (e: Record<string, unknown>): string => {
+    if (e.type === "rate_limit_event") {
+      quota = parseClaudeRateLimit(e.rate_limit_info, new Date().toISOString()) ?? quota;
+      return "";
+    }
     if (e.type === "assistant") {
       const blocks = ((e.message as { content?: ClaudeBlock[] })?.content ?? []) as ClaudeBlock[];
       return blocks
@@ -55,6 +62,10 @@ export function claudeStreamEvents() {
     usage,
     get summary() {
       return summary;
+    },
+    /** The account's limits from the last rate_limit_event, if any. */
+    get quota() {
+      return quota;
     },
     push(chunk: string): string {
       buffer += chunk;
@@ -107,6 +118,10 @@ export const claudeCode: AgentAdapter = {
     envVar: "CLAUDE_CONFIG_DIR",
     loginCommand: ["claude", "auth", "login"],
     logoutCommand: ["claude", "auth", "logout"],
+  },
+  async quota(env) {
+    // Claude Code has no quota command; it reports limits while it runs. Show the last seen.
+    return readClaudeQuota(env?.CLAUDE_CONFIG_DIR);
   },
   async detect() {
     const version = await cliVersion("claude");
@@ -161,6 +176,7 @@ export const claudeCode: AgentAdapter = {
     );
     const tail = events.push("\n");
     if (tail) onOutput(tail);
+    if (events.quota) saveClaudeQuota(req.env?.CLAUDE_CONFIG_DIR, events.quota);
     return { ...res, ...events.usage, summary: events.summary };
   },
   async ask(req) {

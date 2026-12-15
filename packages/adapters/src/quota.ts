@@ -1,5 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import type { QuotaReport, QuotaWindow } from "./types.js";
 
 /** "300" minutes -> "5 hours", 10080 -> "Weekly", 43200 -> "Monthly". */
@@ -100,4 +102,75 @@ export function readCodexQuota(home: string): QuotaReport | undefined {
     }
   }
   return undefined;
+}
+
+/** "five_hour" -> "5 hours", "seven_day" -> "Weekly", "seven_day_opus" -> "Weekly · opus". */
+export function claudeWindowLabel(key: string): string {
+  const m = /^(five_hour|seven_day)(?:_(.+))?$/.exec(key);
+  if (!m) return key.replace(/_/g, " ");
+  const base = m[1] === "five_hour" ? "5 hours" : "Weekly";
+  return m[2] ? `${base} · ${m[2].replace(/_/g, " ")}` : base;
+}
+
+/**
+ * Claude Code prints a `rate_limit_event` while it works, with the account's usage of each
+ * limit window (0..1). Turns its `rate_limit_info` into a report.
+ */
+export function parseClaudeRateLimit(info: unknown, observedAt?: string): QuotaReport | undefined {
+  const i = (info ?? {}) as {
+    unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number }>;
+    rateLimitType?: string;
+    resetsAt?: number;
+    status?: string;
+  };
+  const windows: QuotaWindow[] = [];
+  for (const [key, w] of Object.entries(i.unifiedWindows ?? {})) {
+    if (typeof w?.utilization !== "number") continue;
+    windows.push({
+      label: claudeWindowLabel(key),
+      usedPercent: Math.round(w.utilization * 1000) / 10,
+      resetsAt: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : undefined,
+    });
+  }
+  // Older CLIs send only the window that applies, and whether it is used up.
+  if (!windows.length && i.rateLimitType) {
+    windows.push({
+      label: claudeWindowLabel(i.rateLimitType),
+      usedPercent: i.status === "rejected" ? 100 : 0,
+      resetsAt: i.resetsAt ? new Date(i.resetsAt * 1000).toISOString() : undefined,
+    });
+  }
+  return windows.length ? { windows, observedAt } : undefined;
+}
+
+/**
+ * Where OrhoAI keeps the last Claude quota it saw for one Claude config directory
+ * (one account). Kept in OrhoAI's own folder, never in the Claude config.
+ */
+export function claudeQuotaFile(
+  configDir: string | undefined,
+  home = process.env.ORHOAI_HOME ?? join(homedir(), ".orhoai"),
+): string {
+  const dir = configDir ?? join(homedir(), ".claude");
+  const id = createHash("sha1").update(dir.toLowerCase()).digest("hex").slice(0, 12);
+  return join(home, "quota", `claude-${id}.json`);
+}
+
+export function saveClaudeQuota(configDir: string | undefined, report: QuotaReport): void {
+  try {
+    const f = claudeQuotaFile(configDir);
+    mkdirSync(dirname(f), { recursive: true });
+    writeFileSync(f, JSON.stringify(report));
+  } catch {
+    // Quota display is best effort.
+  }
+}
+
+export function readClaudeQuota(configDir: string | undefined): QuotaReport | undefined {
+  try {
+    const f = claudeQuotaFile(configDir);
+    return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as QuotaReport) : undefined;
+  } catch {
+    return undefined;
+  }
 }

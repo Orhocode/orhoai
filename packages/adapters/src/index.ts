@@ -6,7 +6,17 @@ import { gemini } from "./gemini.js";
 import { openCode, openCodeEvents } from "./opencode.js";
 
 export * from "./types.js";
-export { parseAgyUsage, parseCodexRateLimits, readCodexQuota, windowLabel } from "./quota.js";
+export {
+  claudeQuotaFile,
+  claudeWindowLabel,
+  parseAgyUsage,
+  parseClaudeRateLimit,
+  parseCodexRateLimits,
+  readClaudeQuota,
+  readCodexQuota,
+  saveClaudeQuota,
+  windowLabel,
+} from "./quota.js";
 export { antigravity, bashRules, claudeCode, claudeStreamEvents, claudeUsage, codex, gemini, openCode, openCodeEvents };
 
 /** Built-in adapters. Third-party adapters register through the plugin system (Phase 3). */

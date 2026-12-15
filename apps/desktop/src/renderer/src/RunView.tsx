@@ -37,8 +37,9 @@ export function RunView({ runId }: { runId: string }) {
   const current = selected && state.tasks[selected] ? state.tasks[selected] : !userPicked && active ? active : tasks[0];
 
   const done = tasks.filter((t) => t.status === "done").length;
-  const integration = [...state.decisions].reverse().find((d) => d.message.startsWith("All tasks merged into"))?.message.match(/into (\S+?)\./)?.[1];
-  const failed = state.phase === "finished" && tasks.some((t) => t.status !== "done");
+  const integration = state.decisions.map((d) => d.message.match(/^All tasks merged into (\S+?_integration)/)?.[1]).find(Boolean);
+  const integrationError = [...state.decisions].reverse().find((d) => /^(The merged result fails|Merging .* conflicts)/.test(d.message))?.message;
+  const failed = state.phase === "finished" && (tasks.some((t) => t.status !== "done") || !!integrationError);
 
   if (!loaded) return <div className="page muted">{t("run.loading")}</div>;
 
@@ -74,6 +75,7 @@ export function RunView({ runId }: { runId: string }) {
       </header>
 
       {integration && cfg && <Integration branch={integration} repo={cfg.repo} />}
+      {integrationError && <div className="integration bad"><strong>{t("int.failed")}</strong><span className="muted small">{integrationError.split("\n")[0]}</span></div>}
 
       <div className={`run-body ${state.phase === "planning" ? "planning" : ""}`}>
         <Chat runId={runId} state={state} busy={busy} />

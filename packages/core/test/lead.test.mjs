@@ -135,3 +135,41 @@ test("orchestrator: approve, run in parallel on dependency branches, integrate",
   assert.equal(s.phase, "finished");
   assert.match(s.decisions.at(-1).message, /merged into orhoai\/r1\/_integration/);
 });
+
+test("integration gate catches checks that only passed vacuously on their own branch", async () => {
+  const repo = tmp("orhoai-int-");
+  const git = (...a) => execFileSync("git", a, { cwd: repo, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "t");
+  writeFileSync(join(repo, "README.md"), "r\n");
+  git("add", ".");
+  git("commit", "-qm", "init");
+
+  // "tests" checks module.txt only if it exists, like a test file that skips when the
+  // module is missing. Planned in parallel, it passes on its own branch.
+  const skipIfMissing = `node -e "const f=require('fs');process.exit(!f.existsSync('module.txt')?0:f.readFileSync('module.txt','utf8').trim()==='good'?0:1)"`;
+  const store = new FileEventStore(tmp("orhoai-ev-"));
+  const lead = fakeLead([{
+    reply: "Plan",
+    plan: { goal: "g", tasks: [t("module"), t("tests", { assignee: "tester", acceptance: [skipIfMissing] })] },
+  }]);
+  await new PlanningSession({ runId: "r1", store, repo, lead: { adapter: lead.adapter }, workers }).start("Do it");
+  const worker = {
+    key: "fake", displayName: "Fake", command: "x", accounts: { mode: "single", loginCommand: [], logoutCommand: [] },
+    detect: async () => ({ installed: true }), authStatus: async () => ({ loggedIn: true }), models: async () => [],
+    run: async (req) => {
+      const id = req.prompt.match(/## Task: (\w+)/)[1];
+      writeFileSync(join(req.cwd, id === "module" ? "module.txt" : "tests.txt"), id === "module" ? "bad" : "t");
+      return { exitCode: 0 };
+    },
+  };
+  const orch = new Orchestrator({ runId: "r1", store, worktrees: new WorktreeManager(repo, tmp("orhoai-home-")), workers, adapters: [worker], limits: { concurrency: 2 } });
+  orch.approve();
+  const out = await orch.execute();
+  assert.equal(out.status, "done"); // every task passed on its own branch…
+  assert.match(out.integrationError, /merged result fails its checks/); // …but not together
+  const s = projectRun("r1", store.read("r1"));
+  assert.match(s.output._integration, /exit 1/);
+  assert.doesNotMatch(s.decisions.at(-1).message, /all checks pass/);
+});

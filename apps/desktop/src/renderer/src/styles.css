@@ -244,3 +244,4 @@ h1 { font-size: 22px; margin: 0 0 6px; }
 .lang-switch { display: flex; gap: 2px; margin: 6px 4px 0; padding: 3px; border-radius: 9px; background: #12141c; border: 1px solid var(--line); }
 .lang-switch button { flex: 1; padding: 5px 0; border: none; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; }
 .lang-switch button.on { background: #222637; color: var(--text); }
+.integration.bad { border-color: rgba(248,113,113,.4); background: linear-gradient(90deg, rgba(248,113,113,.10), rgba(248,113,113,.03)); color: var(--bad); flex-wrap: wrap; }

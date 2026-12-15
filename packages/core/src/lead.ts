@@ -42,7 +42,7 @@ export function buildLeadPrompt(o: { workers: AgentProfile[]; adapters?: string[
 - You can read the repository in the current directory (read-only). Look at its structure, package scripts and tests before planning.
 - If the goal is unclear or a decision belongs to the user, ask short, concrete questions in "reply" and set "plan" to null.
 - When the goal is clear, set "plan" and summarise it in "reply". The user approves or asks for changes.
-- Split the work into small tasks a single agent can finish. Prefer independent tasks so workers run in parallel; use dependsOn only when a task needs another's result.
+- Split the work into small tasks a single agent can finish. Prefer independent tasks so workers run in parallel, but a task that tests, imports or builds on another task's code MUST list that task in dependsOn: it starts from that task's result. (Tests written in parallel with the code they test would have nothing to run against.)
 - Every task needs a complete "brief" (the worker sees only the brief), a "scope" of files or globs, and "acceptance": non-interactive shell commands that exit 0 when the task is done, run from the repository root (use the project's real test, lint or build commands; never commands that wait for input or start servers).
 - Assign each task to the worker best suited for it. Task ids are kebab-case.
 - Reply in the user's language.`,

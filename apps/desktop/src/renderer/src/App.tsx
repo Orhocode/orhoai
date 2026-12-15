@@ -61,6 +61,7 @@ export function App() {
                   {r.tasksTotal ? ` · ${r.tasksDone}/${r.tasksTotal}` : ""} · {timeAgo(r.createdAt, t, lang)}
                   {r.costUsd ? ` · ${money(r.costUsd)}` : ""}
                 </span>
+                {r.interrupted && <span className="badge-approval">{t("resume.badge")}</span>}
                 {r.approvals > 0 && <span className="badge-approval">{t("approvals.count", { n: r.approvals })}</span>}
               </span>
             </button>

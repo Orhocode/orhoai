@@ -86,6 +86,7 @@ export function RunView({ runId }: { runId: string }) {
         </div>
       </header>
 
+      <Interrupted runId={runId} state={state} busy={busy} />
       {state.approvals.length > 0 && <Approvals runId={runId} state={state} onShow={setSelected} />}
       {integration && cfg && (
         <Integration
@@ -666,4 +667,36 @@ function actionText(action: string, t: ReturnType<typeof useI18n>["t"]): string 
             ? t("risk.deleted", { n: deleted[1]! })
             : what;
   return task ? `${task}: ${text}` : text;
+}
+
+/** The app quit while this run was working: offer to continue where it stopped. */
+function Interrupted({ runId, state, busy }: { runId: string; state: RunState; busy: boolean }) {
+  const { t } = useI18n();
+  const [interrupted, setInterrupted] = useState(false);
+  const [error, setError] = useState<string>();
+  const active = state.phase === "running" || state.phase === "approved";
+  useEffect(() => {
+    if (active && !busy) window.orho.isInterrupted(runId).then(setInterrupted);
+    else setInterrupted(false);
+  }, [runId, active, busy]);
+  if (!interrupted) return null;
+  const done = Object.values(state.tasks).filter((x) => x.status === "done").length;
+  return (
+    <div className="integration warn">
+      <strong>{t("resume.title")}</strong>
+      <span className="muted small">{t("resume.note", { done, total: Object.keys(state.tasks).length })}</span>
+      <span className="grow" />
+      {error && <span className="alert small">{error}</span>}
+      <button
+        className="btn primary small"
+        onClick={async () => {
+          const r = await window.orho.resumeRun(runId);
+          if (r.error) setError(r.error);
+          else setInterrupted(false);
+        }}
+      >
+        {t("resume.go")}
+      </button>
+    </div>
+  );
 }

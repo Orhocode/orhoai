@@ -86,6 +86,7 @@ test("lists the orchestration tools", async () => {
     "get_task_output",
     "list_runs",
     "resolve_approval",
+    "resume_run",
     "revise_task",
     "send_message",
     "start_run",

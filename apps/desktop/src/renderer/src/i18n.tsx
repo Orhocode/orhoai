@@ -62,6 +62,11 @@ const en = {
   "apply.upToDate": "{branch} already has everything from this run.",
   "apply.mergedInto": "Merged into {branch} ({commit}).",
   "apply.prOpened": "Pull request opened into {branch}:",
+  "resume.title": "This run stopped before it finished.",
+  "resume.note":
+    "OrhoAI was closed while it worked. {done} of {total} tasks are done; tasks that were in progress start over from their last commit.",
+  "resume.go": "Continue where it stopped",
+  "resume.badge": "Interrupted",
   "nav.usage": "Usage & limits",
   "usage.title": "Usage & limits",
   "usage.lede":
@@ -271,6 +276,11 @@ const tr: Record<Key, string> = {
   "apply.upToDate": "{branch} bu çalışmadaki her şeyi zaten içeriyor.",
   "apply.mergedInto": "{branch} dalına birleştirildi ({commit}).",
   "apply.prOpened": "{branch} için pull request açıldı:",
+  "resume.title": "Bu çalışma bitmeden durdu.",
+  "resume.note":
+    "OrhoAI çalışırken kapatıldı. {total} görevin {done} tanesi bitti; yarıdaki görevler son commit'lerinden yeniden başlar.",
+  "resume.go": "Kaldığı yerden devam et",
+  "resume.badge": "Yarıda kaldı",
   "nav.usage": "Kullanım ve limitler",
   "usage.title": "Kullanım ve limitler",
   "usage.lede":

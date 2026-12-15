@@ -43,6 +43,8 @@ export interface RunSummary {
   costUsd: number;
   /** Approvals waiting for the user. */
   approvals: number;
+  /** Approved and not finished, but nothing is working on it (the app quit mid-run). */
+  interrupted: boolean;
 }
 
 export interface NewRunInput {
@@ -155,6 +157,7 @@ export class RunManager {
       failed: tasks.some((t) => t.status === "failed"),
       costUsd: s.totalCostUsd,
       approvals: s.approvals.length,
+      interrupted: this.isInterrupted(runId, s.phase),
     };
   }
 
@@ -411,6 +414,26 @@ export class RunManager {
     void this.withBusy(runId, async () => {
       try {
         await orch.execute();
+        await this.learn(runId);
+      } finally {
+        this.orchestrators.delete(runId);
+      }
+    });
+  }
+
+  /** A run whose workers stopped without finishing (the app or the computer went down). */
+  isInterrupted(runId: string, phase = projectRun(runId, this.store.read(runId)).phase): boolean {
+    return (phase === "running" || phase === "approved") && !this.busy.has(runId) && !this.orchestrators.has(runId);
+  }
+
+  /** Continue an interrupted run where it stopped. Runs in the background. */
+  resume(runId: string): void {
+    if (!this.isInterrupted(runId)) throw new Error("This run is not interrupted.");
+    const orch = this.orchestrator(runId);
+    this.orchestrators.set(runId, orch);
+    void this.withBusy(runId, async () => {
+      try {
+        await orch.resume();
         await this.learn(runId);
       } finally {
         this.orchestrators.delete(runId);

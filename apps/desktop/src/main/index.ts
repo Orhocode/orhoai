@@ -209,6 +209,15 @@ ipcMain.handle("runs:apply", async (_e, runId: string, kind: "merge" | "pr") => 
   }
 });
 ipcMain.handle("runs:send", (_e, runId: string, text: string) => runs.send(runId, text));
+ipcMain.handle("runs:interrupted", (_e, runId: string) => runs.isInterrupted(runId));
+ipcMain.handle("runs:resume", (_e, runId: string) => {
+  try {
+    runs.resume(runId);
+    return {};
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+});
 ipcMain.handle("runs:approve", (_e, runId: string) => runs.approve(runId));
 ipcMain.handle("memory:get", (_e, repo: string) => ({
   notes: runs.memory.read(repo),

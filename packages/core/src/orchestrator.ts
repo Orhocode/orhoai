@@ -288,6 +288,79 @@ export class Orchestrator {
     });
   }
 
+  /**
+   * Continue a run that stopped mid-way (the app quit or crashed). Finished tasks stay as
+   * they are; tasks that were running go back to the queue with their unfinished edits
+   * reverted to the last commit; approvals that can no longer be answered are closed.
+   * Then the run carries on and integrates as usual.
+   */
+  async resume(): Promise<RunOutcome> {
+    const s = projectRun(this.o.runId, this.o.store.read(this.o.runId));
+    if (s.phase !== "running" && s.phase !== "approved") throw new Error("This run is not interrupted.");
+    const base = s.base ?? this.guessBase(Object.values(s.tasks));
+    for (const a of s.approvals)
+      this.o.store.append(this.o.runId, {
+        type: "approval.resolved",
+        id: a.id,
+        approved: false,
+        note: "The run was interrupted before you answered.",
+        at: this.now(),
+      });
+    const ACTIVE = ["running", "verifying", "reviewing", "needs-human"];
+    const restarted: string[] = [];
+    const tasks = Object.values(s.tasks).map((t) => {
+      if (!ACTIVE.includes(t.status)) return { ...t, status: t.status === "draft" ? "queued" : t.status } as Task;
+      restarted.push(t.id);
+      const wt = this.o.worktrees.list().find((w) => w.runId === this.o.runId && w.taskId === t.id);
+      if (wt) revertWorktree(wt.path);
+      this.o.store.append(this.o.runId, {
+        type: "task.status",
+        taskId: t.id,
+        status: "queued",
+        reason: "Restarted after the run was interrupted",
+        at: this.now(),
+      });
+      // The interrupted attempt does not count against the task.
+      return { ...t, status: "queued", maxAttempts: Math.max(t.maxAttempts, t.attempts + 1) } as Task;
+    });
+    // Tasks cancelled only because a dependency was interrupted get another chance too.
+    const live = new Set(tasks.filter((t) => t.status !== "failed").map((t) => t.id));
+    for (const t of tasks)
+      if (t.status === "cancelled" && t.dependsOn.every((d) => live.has(d))) {
+        t.status = "queued";
+        restarted.push(t.id);
+      }
+    this.decide(
+      `Resuming the interrupted run: ${restarted.length ? `restarting ${restarted.join(", ")}` : "no task was in progress"}; ${tasks.filter((t) => t.status === "done").length} task(s) already done.`,
+    );
+    const inner = this.budgeted(this.executor());
+    const started = new Set(tasks.filter((t) => t.attempts > 0 || t.status === "done").map((t) => t.id));
+    this.scheduler = new Scheduler({
+      runId: this.o.runId,
+      store: this.o.store,
+      tasks,
+      limits: this.o.limits,
+      now: this.o.now,
+      reassign: (task, failure, tried) => this.reassign(task, failure, tried),
+      execute: async (task, ctx) => {
+        // Tasks that never started still need their worktree built on their dependencies.
+        if (!started.has(task.id) && !this.reassigned.has(task.id)) {
+          started.add(task.id);
+          const err = this.prepareWorktree(task, base);
+          if (err) return { ok: false, reason: err };
+        }
+        return inner(task, ctx);
+      },
+    });
+    const result = await this.scheduler.run();
+    if (result.status !== "done") {
+      if (!result.stopped) this.decide(`Run ${result.status}. Task branches are kept for inspection.`);
+      return result;
+    }
+    this.o.worktrees.remove(this.o.runId, INTEGRATION, { deleteBranch: true });
+    return { ...result, ...(await this.integrate(result.tasks, base)) };
+  }
+
   cancel(): void {
     this.scheduler?.cancel();
   }

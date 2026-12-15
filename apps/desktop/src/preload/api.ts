@@ -101,6 +101,10 @@ export interface OrhoApi {
     runId: string,
     kind: "merge" | "pr",
   ): Promise<{ commit?: string; url?: string; branch?: string; cancelled?: boolean; error?: string }>;
+  /** Approved but nothing is working on it: the app quit mid-run. */
+  isInterrupted(runId: string): Promise<boolean>;
+  /** Continue an interrupted run where it stopped. */
+  resumeRun(runId: string): Promise<{ error?: string }>;
   /** A task's committed changes as a unified diff ("" if none). */
   taskDiff(runId: string, taskId: string): Promise<string>;
   /** Send a finished task back to its worker with review comments. */

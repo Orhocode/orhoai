@@ -6,7 +6,11 @@ const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 const fail = (t: string) => ({ content: [{ type: "text" as const, text: t }], isError: true });
 
 /** Short, model-friendly view of a run. */
-export function describeRun(runId: string, s: RunState, extra: { repo: string; busy: boolean }): string {
+export function describeRun(
+  runId: string,
+  s: RunState,
+  extra: { repo: string; busy: boolean; interrupted?: boolean },
+): string {
   const tasks = Object.values(s.tasks);
   const lines = [
     `Run ${runId}: ${s.goal ?? ""}`,
@@ -21,6 +25,8 @@ export function describeRun(runId: string, s: RunState, extra: { repo: string; b
       );
     }
   }
+  if (extra.interrupted)
+    lines.push("", "Interrupted: OrhoAI was closed while this run worked. resume_run continues it.");
   if (s.approvals.length) {
     lines.push("", "Waiting for the user's approval (resolve_approval):");
     for (const a of s.approvals) lines.push(`- ${a.id}: ${a.action}`, ...a.detail.split("\n").map((l) => `  ${l}`));
@@ -147,7 +153,13 @@ export function createServer(runs: RunManager): McpServer {
     async ({ runId }) => {
       const err = missing(runId);
       if (err) return err;
-      return text(describeRun(runId, state(runId), { repo: runs.config(runId).repo, busy: runs.isBusy(runId) }));
+      return text(
+        describeRun(runId, state(runId), {
+          repo: runs.config(runId).repo,
+          busy: runs.isBusy(runId),
+          interrupted: runs.isInterrupted(runId),
+        }),
+      );
     },
   );
 
@@ -185,6 +197,25 @@ export function createServer(runs: RunManager): McpServer {
       const diff = runs.diff(runId, taskId);
       if (!diff) return text("(no committed changes yet)");
       return text(diff.length > 60_000 ? `${diff.slice(0, 60_000)}\n[diff truncated]` : diff);
+    },
+  );
+
+  server.registerTool(
+    "resume_run",
+    {
+      description:
+        "Continue a run that stopped mid-way because OrhoAI was closed (get_run says it is interrupted). Finished tasks stay done; tasks that were in progress restart from their last commit.",
+      inputSchema: { runId: z.string() },
+    },
+    async ({ runId }) => {
+      const err = missing(runId);
+      if (err) return err;
+      try {
+        runs.resume(runId);
+      } catch (e) {
+        return fail((e as Error).message);
+      }
+      return text(`Resumed. Follow progress with get_run("${runId}").`);
     },
   );
 
